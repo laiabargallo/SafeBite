@@ -98,7 +98,7 @@ export default function App() {
   const [status, setStatus] = useState<Status>({ k: "status.start" });
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
-  const [minLevel, setMinLevel] = useState<SafetyLevel>(3);
+  const [minLevel, setMinLevel] = useState<SafetyLevel>(1);
   const [onlyVerified, setOnlyVerified] = useState(false);
   const [selId, setSelId] = useState<string>();
   const [adding, setAdding] = useState(false);
