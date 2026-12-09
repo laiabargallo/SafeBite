@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { fetchGoogleInfo, googleEnabled, type GoogleInfo } from "./google";
+import { fetchGoogleInfo, googleEnabled, googleErrorKey, type GoogleInfo } from "./google";
 import { analyzeReview, GLUTEN_RE, summarizeReviews } from "./classification";
 import { Icon } from "./Icons";
 import { t, useLang } from "./i18n";
 import type { Restaurant } from "./types";
 
-type State = { s: "idle" } | { s: "loading" } | { s: "notfound" } | { s: "error"; detail: string } | { s: "ok"; info: GoogleInfo };
+type State = { s: "idle" } | { s: "loading" } | { s: "notfound" } | { s: "error"; key: ReturnType<typeof googleErrorKey> } | { s: "ok"; info: GoogleInfo };
 
 export function Highlight({ text }: { text: string }) {
   // split con grupo de captura: los trozos en posición impar son las palabras de gluten
@@ -28,7 +28,7 @@ export default function GoogleBox({ r }: { r: Restaurant }) {
       const info = await fetchGoogleInfo(r, lang);
       setSt(info ? { s: "ok", info } : { s: "notfound" });
     } catch (e) {
-      setSt({ s: "error", detail: e instanceof Error ? e.message : String(e) });
+      setSt({ s: "error", key: googleErrorKey(e) });
     }
   }
 
@@ -37,7 +37,7 @@ export default function GoogleBox({ r }: { r: Restaurant }) {
       {st.s === "idle" && <button className="chip" onClick={load}>{t("g.button")}</button>}
       {st.s === "loading" && <p className="muted">{t("g.loading")}</p>}
       {st.s === "notfound" && <p className="muted">{t("g.notfound")}</p>}
-      {st.s === "error" && <p className="muted">{t("g.error", { detail: st.detail })}</p>}
+      {st.s === "error" && <p className="muted" role="status">{t(st.key)}</p>}
       {st.s === "ok" && (() => {
         const { info } = st;
         const ev = summarizeReviews(info.reviews);

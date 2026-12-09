@@ -6,7 +6,7 @@ import { searchGlutenFree } from "./osm";
 import { Icon, Logo } from "./Icons";
 import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
-import { autocomplete, discoverGoogle, fetchPhoto, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
+import { autocomplete, discoverGoogle, fetchPhoto, geocode, googleEnabled, googleErrorKey, googleMapsEnabled, photoLimit, placeById, resolvePhoto, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
 import Admin from "./Admin";
 import { EvidenceView, ReportDialog, ReviewPill } from "./VerificationBox";
 import { adminList, cloudEnabled, DUPLICATE_PLACE, fetchApproved, isAdmin, LEVEL0_UNSUPPORTED, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
@@ -71,18 +71,30 @@ function Rating({ r, n }: { r?: number; n?: number }) {
   );
 }
 
-/** Miniatura: foto de Google si hay; si no, una ficha de color con la inicial. La foto lleva siempre el nombre de su autor. */
+/** Miniatura: foto de Google si hay; si no, una ficha de color con la inicial. La foto lleva siempre el nombre de su autor.
+ *  La imagen se pide a Google SOLO cuando la miniatura entra en pantalla (cada foto es una petición facturable). */
 function Thumb({ photo, name, color }: { photo?: Photo; name: string; color?: string }) {
-  if (photo) {
+  const box = useRef<HTMLDivElement>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (!photo || !box.current) return;
+    let dead = false;
+    const go = () => { void resolvePhoto(photo.name, 260).then(u => { if (!dead) setSrc(u); }); };
+    if (typeof IntersectionObserver === "undefined") { go(); return () => { dead = true; }; }
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); go(); } }, { rootMargin: "120px" });
+    io.observe(box.current);
+    return () => { dead = true; io.disconnect(); };
+  }, [photo]);
+  if (photo && src) {
     return (
       <div className="thumbwrap">
-        <img className="thumb" src={photoUrl(photo.name, 260)} loading="lazy" alt="" />
+        <img className="thumb" src={src} loading="lazy" alt="" />
         {photo.author && <small title={photo.author}>© {photo.author}</small>}
       </div>
     );
   }
   return (
-    <div className="thumbwrap">
+    <div className="thumbwrap" ref={box}>
       <div className="thumb ph" style={{ background: `color-mix(in srgb, ${color ?? "#ffa24c"} 28%, white)` }}>{name.trim().charAt(0).toUpperCase()}</div>
     </div>
   );
@@ -118,7 +130,7 @@ export default function App() {
   const [items, setItems] = useState<Restaurant[]>([]);
   const mapRef = useRef<MapCtl | null>(null);
   const [gmFailed, setGmFailed] = useState(false);
-  const useGoogleMap = googleEnabled && !gmFailed;
+  const useGoogleMap = googleMapsEnabled && !gmFailed;
   const [status, setStatus] = useState<Status>({ k: "status.start" });
   const [loading, setLoading] = useState(false);
   const [moved, setMoved] = useState(false); // el mapa se ha alejado de la última zona buscada
@@ -141,7 +153,10 @@ export default function App() {
   const [photos, setPhotos] = useState<Record<string, Photo | null>>({});
   const [signals, setSignals] = useState<Record<string, Signal>>({});
   const [discovering, setDiscovering] = useState(false);
-  const [discErr, setDiscErr] = useState<string>();
+  const [discErr, setDiscErr] = useState<ReturnType<typeof googleErrorKey>>();
+  const [moreGoogle, setMoreGoogle] = useState(false);
+  const lastDisc = useRef<{ lat: number; lng: number; r: number; known: Restaurant[] } | null>(null);
+  const photoSpent = useRef(0); // miniaturas de sitios conocidos pedidas en esta búsqueda (tope: photoLimit())
   const [hits, setHits] = useState<{ q: string; list: SearchHit[] }>();
   const [nameBusy, setNameBusy] = useState(false);
   const [sugg, setSugg] = useState<{ id: string; text: string }[]>([]);
@@ -225,23 +240,27 @@ export default function App() {
 
   const propose = (x: { name: string; address: string; kind?: string; gid?: string }) => openAdd(proposalFrom(x, lang));
 
-  async function discover(lat: number, lng: number, known: Restaurant[], radiusM?: number) {
+  /** Descubrimiento en Google. Por defecto UNA petición; con `expand` (botón «buscar más») pide otro lote. */
+  async function discover(lat: number, lng: number, known: Restaurant[], radiusM?: number, expand = false) {
     if (!googleEnabled) return;
     setDiscovering(true);
     setDiscErr(undefined);
     try {
       // Tras mover el mapa por código sus límites aún no se han actualizado: se usa un radio fijo.
-      const r = radiusM ?? mapRef.current?.getRadiusM() ?? 15000;
-      const res = await discoverGoogle(lat, lng, r, lang, known);
+      const r = radiusM ?? lastDisc.current?.r ?? mapRef.current?.getRadiusM() ?? 15000;
+      lastDisc.current = { lat, lng, r, known };
+      const res = await discoverGoogle(lat, lng, r, lang, known, { expand });
+      setMoreGoogle(res.more);
       setCands(res);
       setSignals(prev => ({ ...prev, ...res.matched }));
     } catch (err) {
-      setDiscErr(err instanceof Error ? err.message : String(err));
+      setDiscErr(googleErrorKey(err));
     } finally {
       setDiscovering(false);
     }
   }
 
+  const searchMoreGoogle = () => { const d = lastDisc.current; if (d) void discover(d.lat, d.lng, d.known, d.r, true); };
   const goCity = (c: { lat: number; lng: number }) => { mapRef.current?.setView(c.lat, c.lng, 13); void load(c.lat, c.lng, false, 5000); };
 
   // En el móvil, al elegir un sitio de la lista se pasa al mapa para ver dónde está.
@@ -275,7 +294,7 @@ export default function App() {
       setHits({ q: hit.name, list: [hit] });
       setSelId("h" + hit.gid);
     } catch (err) {
-      setDiscErr(err instanceof Error ? err.message : String(err));
+      setDiscErr(googleErrorKey(err));
     }
   }
 
@@ -290,7 +309,7 @@ export default function App() {
       const c = mapRef.current?.getCenter() ?? { lat: 41.3874, lng: 2.1686 };
       showHits(q, await searchByName(q, c.lat, c.lng, lang));
     } catch (err) {
-      setDiscErr(err instanceof Error ? err.message : String(err));
+      setDiscErr(googleErrorKey(err));
     } finally {
       setNameBusy(false);
     }
@@ -319,7 +338,7 @@ export default function App() {
       sessionTok.current = crypto.randomUUID(); // la sesión termina al elegir
       if (hit) showHits(sg.text, [hit]);
     } catch (err) {
-      setDiscErr(err instanceof Error ? err.message : String(err));
+      setDiscErr(googleErrorKey(err));
     } finally {
       setNameBusy(false);
     }
@@ -368,8 +387,9 @@ export default function App() {
   // Fotos de Google para los sitios de la lista (de 3 en 3 y como mucho 40, para controlar el gasto)
   useEffect(() => {
     if (!googleEnabled) return;
-    const todo = filtered.filter(r => !(r.id in photos)).slice(0, 40);
+    const todo = filtered.filter(r => !(r.id in photos)).slice(0, Math.max(0, photoLimit() - photoSpent.current));
     if (!todo.length) return;
+    photoSpent.current += todo.length;
     let dead = false;
     (async () => {
       for (let i = 0; i < todo.length && !dead; i += 3) {
@@ -383,6 +403,7 @@ export default function App() {
 
   async function load(lat: number, lng: number, fly: boolean, radiusM?: number) {
     lastSearch.current = { lat, lng };
+    photoSpent.current = 0;
     setMoved(false);
     setLoading(true);
     if (window.matchMedia("(max-width: 799px)").matches) setView("map");
@@ -568,7 +589,7 @@ export default function App() {
                     <div className="card-main">
                       <div className="card-body">
                         <h3>{h.name}</h3>
-                        <div className="meta"><Rating r={h.rating} n={h.ratingCount} />{[pf.address, pf.city].filter(Boolean).join(", ")}</div>
+                        <div className="meta">{[pf.address, pf.city].filter(Boolean).join(", ")}</div>
                       </div>
                       <Thumb photo={h.photo} name={h.name} />
                     </div>
@@ -587,7 +608,7 @@ export default function App() {
             </>
           )}
           {discovering && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.discovering")}</p>}
-          {discErr && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.error", { detail: discErr })}</p>}
+          {discErr && <p className="muted" role="status" style={{ padding: "8px 16px" }}>{t(discErr)}</p>}
           {shownCands.length > 0 && (
             <>
               <h3 className="section-title"><GIcon /> {t("g.candTitle")} · {shownCands.length}</h3>
@@ -633,6 +654,9 @@ export default function App() {
                 );
               })}
             </>
+          )}
+          {googleEnabled && moreGoogle && !discovering && (
+            <p style={{ padding: "8px 16px" }}><button className="chip" onClick={searchMoreGoogle}><GIcon /> {t("g.more")}</button></p>
           )}
           {filtered.length === 0 && items.length > 0 && <p className="muted" style={{ padding: "12px 16px" }}>{t("list.noResults")}</p>}
           {items.length === 0 && !(cands && cands.found.length) && !hits && (
@@ -691,7 +715,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, analyzed: 0, mentions: 0, cautions: 0, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} onPoi={poiClick} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, analyzed: 0, mentions: 0, cautions: 0, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} onPoi={poiClick} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (

@@ -202,6 +202,11 @@ const es = {
   "report.err.unavailable": "Los avisos aún no están disponibles.",
   "submit.duplicate": "Ese local ya está en SafeBite (mismo identificador de Google). Búscalo en la lista.",
   "review.expiring": "caduca en {days} días",
+  "g.more": "Buscar más en Google (usa más consultas)",
+  "g.err.rate_limited": "Has hecho muchas búsquedas seguidas. Espera un minuto e inténtalo de nuevo.",
+  "g.err.budget": "Las búsquedas en Google han llegado a su límite de hoy. El resto de SafeBite sigue funcionando.",
+  "g.err.down": "Google no responde ahora mismo. El resto de SafeBite sigue funcionando.",
+  "g.err.off": "Las búsquedas en Google no están disponibles.",
 };
 export type Key = keyof typeof es;
 
@@ -399,6 +404,11 @@ const ca: Record<Key, string> = {
   "report.err.unavailable": "Els avisos encara no estan disponibles.",
   "submit.duplicate": "Aquest local ja és a SafeBite (mateix identificador de Google). Cerca'l a la llista.",
   "review.expiring": "caduca d'aquí a {days} dies",
+  "g.more": "Cercar-ne més a Google (fa servir més consultes)",
+  "g.err.rate_limited": "Has fet moltes cerques seguides. Espera un minut i torna-ho a provar.",
+  "g.err.budget": "Les cerques a Google han arribat al límit d'avui. La resta de SafeBite continua funcionant.",
+  "g.err.down": "Google no respon ara mateix. La resta de SafeBite continua funcionant.",
+  "g.err.off": "Les cerques a Google no estan disponibles.",
 };
 
 const en: Record<Key, string> = {
@@ -595,6 +605,11 @@ const en: Record<Key, string> = {
   "report.err.unavailable": "Reports are not available yet.",
   "submit.duplicate": "That venue is already on SafeBite (same Google identifier). Look for it in the list.",
   "review.expiring": "expires in {days} days",
+  "g.more": "Search more on Google (uses more requests)",
+  "g.err.rate_limited": "Too many searches in a row. Wait a minute and try again.",
+  "g.err.budget": "Google searches have reached today's limit. The rest of SafeBite keeps working.",
+  "g.err.down": "Google isn't responding right now. The rest of SafeBite keeps working.",
+  "g.err.off": "Google searches aren't available.",
 };
 
 const fr: Record<Key, string> = {
@@ -791,6 +806,11 @@ const fr: Record<Key, string> = {
   "report.err.unavailable": "Les signalements ne sont pas encore disponibles.",
   "submit.duplicate": "Cet établissement est déjà sur SafeBite (même identifiant Google). Cherchez-le dans la liste.",
   "review.expiring": "expire dans {days} jours",
+  "g.more": "Chercher plus sur Google (plus de requêtes)",
+  "g.err.rate_limited": "Trop de recherches à la suite. Attendez une minute et réessayez.",
+  "g.err.budget": "Les recherches Google ont atteint la limite du jour. Le reste de SafeBite continue de fonctionner.",
+  "g.err.down": "Google ne répond pas pour le moment. Le reste de SafeBite continue de fonctionner.",
+  "g.err.off": "Les recherches Google ne sont pas disponibles.",
 };
 
 const DICT: Record<Lang, Record<Key, string>> = { es, ca, en, fr };

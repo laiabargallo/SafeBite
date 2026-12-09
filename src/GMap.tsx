@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { GOOGLE_PLACES_KEY } from "./config";
+import { GOOGLE_MAPS_KEY } from "./config";
 import { LEVEL_COLOR, type Restaurant } from "./types";
-import { photoUrl, type Candidate } from "./google";
+import { resolvePhoto, type Candidate } from "./google";
 import { classifyCandidate, GLUTEN_RE, trustOf } from "./classification";
 import { trustText } from "./labels";
 import { currentLang, t } from "./i18n";
@@ -21,7 +21,7 @@ export function loadGoogleMaps(): Promise<void> {
     w.gm_authFailure = () => { window.dispatchEvent(new Event("gm-auth-fail")); reject(new Error("Google Maps auth failure")); };
     w.__gmReady = () => resolve();
     const s = document.createElement("script");
-    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_PLACES_KEY)}&v=weekly&loading=async&callback=__gmReady`;
+    s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(GOOGLE_MAPS_KEY)}&v=weekly&loading=async&callback=__gmReady`;
     s.async = true;
     s.onerror = () => reject(new Error("No se pudo cargar Google Maps"));
     document.head.appendChild(s);
@@ -33,7 +33,7 @@ function popup(lines: (string | { href: string; text: string })[], photo?: { nam
   const div = document.createElement("div");
   if (photo) {
     const img = document.createElement("img");
-    img.src = photoUrl(photo.name, 400); img.alt = ""; img.style.cssText = "width:220px;max-height:140px;object-fit:cover;border-radius:6px;display:block;margin-bottom:4px";
+    void resolvePhoto(photo.name, 400).then(u => { if (u) img.src = u; else img.remove(); }); img.alt = ""; img.style.cssText = "width:220px;max-height:140px;object-fit:cover;border-radius:6px;display:block;margin-bottom:4px";
     div.appendChild(img);
     if (photo.author) { const f = document.createElement("small"); f.textContent = "📷 " + photo.author; f.style.cssText = "display:block;color:#666;margin-bottom:4px"; div.appendChild(f); }
   }
@@ -86,7 +86,7 @@ function candPopup(c: Candidate, onPropose: (c: Candidate) => void): HTMLElement
   const root = el_("div", "gp");
   if (c.photo) {
     const img = document.createElement("img");
-    img.src = photoUrl(c.photo.name, 500); img.alt = ""; img.className = "gp-img";
+    void resolvePhoto(c.photo.name, 500).then(u => { if (u) img.src = u; else img.remove(); }); img.alt = ""; img.className = "gp-img";
     root.appendChild(img);
     if (c.photo.author) root.appendChild(el_("small", "gp-credit", "📷 " + c.photo.author));
   }
