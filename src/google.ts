@@ -1,6 +1,7 @@
 import { GOOGLE_PLACES_KEY } from "./config";
 import type { Lang } from "./i18n";
 import { acceptCandidate, analyzeReview, GLUTEN_RE, mentionsGluten, summarizeReviews, type CautionReason, type GoogleEvidence } from "./classification";
+import { findMatch, type PlaceRef } from "./matching";
 import type { Restaurant, SafetyLevel } from "./types";
 
 export const googleEnabled = Boolean(GOOGLE_PLACES_KEY);
@@ -59,6 +60,11 @@ async function call<T>(url: string, init: RequestInit, mask: string): Promise<T>
 
 // El identificador del local (place_id) SÍ se puede guardar según las condiciones de Google.
 const pidKey = (id: string) => `safebite:gpid:${id}`;
+/** place_id ya conocido de un local de SafeBite (solo el identificador, que sí se puede guardar). */
+export function knownPlaceId(r: Pick<Restaurant, "id" | "googlePlaceId">): string | undefined {
+  if (r.googlePlaceId) return r.googlePlaceId;
+  try { return localStorage.getItem(pidKey(r.id)) ?? undefined; } catch { return undefined; }
+}
 
 async function findPlaceId(r: Restaurant, lang: Lang): Promise<string | null> {
   try { const saved = localStorage.getItem(pidKey(r.id)); if (saved) return saved; } catch { /* sin almacenamiento */ }
@@ -161,6 +167,8 @@ export interface Candidate extends Signal {
   shop: boolean;
   /** Solo las reseñas que hablan de gluten o contienen un aviso, ya analizadas. */
   reviews: GoogleReview[];
+  /** Nombre de un local ya conocido que PODRÍA ser el mismo. No se fusionan: solo se avisa. */
+  possibleDuplicateOf?: string;
 }
 
 const SHOP_TYPES = ["bakery", "grocery_store", "store", "food_store", "supermarket", "market", "meal_takeaway", "confectionery", "dessert_shop"];
@@ -222,6 +230,7 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
   const places = [...byId.values()];
   const found: Candidate[] = [];
   const matched: Record<string, Signal> = {};
+  const knownRefs: (PlaceRef & { id: string })[] = known.map(k => ({ id: k.id, googlePlaceId: knownPlaceId(k), name: k.name, address: k.address, lat: k.lat, lng: k.lng }));
   for (const p of places) {
     if (!p.location) continue;
     const la = p.location.latitude, lo = p.location.longitude;
@@ -241,14 +250,17 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
     // Se enseña (para poder localizarlo) si las reseñas visibles hablan de gluten, si el nombre lo dice o si Google lo devolvió para «gluten».
     // Nada de esto le da nivel alguno ni lo marca como verificado: ver classifyCandidate.
     if (!acceptCandidate({ mentions: sig.mentions, cautions: sig.cautions, nameSaysGluten: nameSays, viaGlutenQuery: viaGluten.has(p.id), food })) continue;
-    const near = known.filter(k => distM(k.lat, k.lng, la, lo) < 120).sort((a, b) => distM(a.lat, a.lng, la, lo) - distM(b.lat, b.lng, la, lo))[0];
-    if (near) { matched[near.id] = sig; continue; }
+    // Coincidencia conservadora (matching.ts): el place_id manda; la cercanía sola nunca fusiona.
+    const m = findMatch({ googlePlaceId: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress, lat: la, lng: lo }, knownRefs);
+    if (m.same) { matched[m.same.id!] = sig; continue; }
+    const possibleDuplicateOf = m.possible?.name;
     const isRestaurant = kinds.some(k => k.includes("restaurant") || k === "cafe" || k === "bar");
     found.push({
       gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "", lat: la, lng: lo,
       mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), kind: p.primaryType,
       shop: !isRestaurant && kinds.some(k => SHOP_TYPES.includes(k)),
       reviews: analyzed.filter(v => v.a.mentionsGluten || v.a.caution.length).map(({ a, ...v }) => ({ ...v, caution: a.caution.length ? a.caution : undefined })),
+      possibleDuplicateOf,
       ...sig,
     });
   }
@@ -325,7 +337,7 @@ export async function placeById(id: string, token: string, lang: Lang): Promise<
 }
 
 // ---- Proponer un sitio con el formulario ya relleno ----
-export interface Proposal { name: string; address: string; city: string; cuisine: string; level: SafetyLevel; sourceUrl: string; lat?: number; lng?: number }
+export interface Proposal { name: string; address: string; city: string; cuisine: string; level: SafetyLevel; sourceUrl: string; lat?: number; lng?: number; googlePlaceId?: string }
 
 const CUISINE: Record<string, Record<Lang, string>> = {
   pizza_restaurant: { es: "Pizzería", ca: "Pizzeria", en: "Pizzeria", fr: "Pizzeria" },
@@ -341,7 +353,7 @@ const CUISINE: Record<string, Record<Lang, string>> = {
 
 /** Datos del formulario a partir del sitio elegido. La dirección sale del texto de Google; las coordenadas NO se copian de Google
  *  (sus condiciones solo dejan guardarlas 30 días): se obtienen de OpenStreetMap en `geocode`. */
-export function proposalFrom(x: { name: string; address: string; kind?: string }, lang: Lang): Proposal {
+export function proposalFrom(x: { name: string; address: string; kind?: string; gid?: string }, lang: Lang): Proposal {
   const parts = x.address.split(",").map(s => s.trim()).filter(Boolean);
   const pi = parts.findIndex(p => /^\d{4,5}\s+\S+/.test(p));
   const city = pi >= 0 ? parts[pi].replace(/^\d{4,5}\s+/, "") : (parts[parts.length - 3] ?? parts[1] ?? "");
@@ -352,6 +364,7 @@ export function proposalFrom(x: { name: string; address: string; kind?: string }
     // Nada de Google se convierte en nivel: la persona que propone debe aportar la información y, si puede, la prueba.
     level: 0,
     sourceUrl: "",
+    googlePlaceId: x.gid,
   };
 }
 

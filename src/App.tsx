@@ -10,7 +10,7 @@ import { autocomplete, discoverGoogle, fetchPhoto, geocode, googleEnabled, photo
 import Admin from "./Admin";
 import { adminList, cloudEnabled, fetchApproved, isAdmin, LEVEL0_UNSUPPORTED, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
-import { classifyCandidate, countByLevel, countByTrust, describe, matchesFilters, trustOf, verificationOf, type Description, type Trust, type TrustFilter, type Verification } from "./classification";
+import { classifyCandidate, countByGoogle, countByLevel, countByTrust, describe, googleState, matchesFilters, trustOf, verificationOf, type Description, type GoogleFilter, type Trust, type TrustFilter, type Verification } from "./classification";
 import { sourcesText, trustText } from "./labels";
 import { LANGS, setLang, t, useLang, type Key, type Lang, type Vars } from "./i18n";
 
@@ -125,6 +125,7 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [minLevel, setMinLevel] = useState<SafetyLevel>(0);
   const [trustFilter, setTrustFilter] = useState<TrustFilter>("all");
+  const [googleFilter, setGoogleFilter] = useState<GoogleFilter>("all");
   const [selId, setSelId] = useState<string>();
   const [adding, setAdding] = useState(false);
   const [exportText, setExportText] = useState<string>();
@@ -220,7 +221,7 @@ export default function App() {
     setAdding(true);
   }
 
-  const propose = (x: { name: string; address: string; kind?: string }) => openAdd(proposalFrom(x, lang));
+  const propose = (x: { name: string; address: string; kind?: string; gid?: string }) => openAdd(proposalFrom(x, lang));
 
   async function discover(lat: number, lng: number, known: Restaurant[], radiusM?: number) {
     if (!googleEnabled) return;
@@ -339,23 +340,26 @@ export default function App() {
 
   // Clasificación (nivel declarado) y fiabilidad son filtros independientes. Los sitios de Google tienen nivel 0.
   const describeCand = (c: Candidate): Description => { const k = classifyCandidate(c); return { level: k.level, trust: k.trust, sources: ["google"], caution: k.caution }; };
-  const candRow = (c: Candidate) => ({ level: 0 as SafetyLevel, trust: classifyCandidate(c).trust });
+  const candRow = (c: Candidate) => ({ level: 0 as SafetyLevel, trust: classifyCandidate(c).trust, google: googleState(c) });
   const rows = useMemo(
-    () => [...items.map(r => ({ level: r.level, trust: trustOf(r) })), ...(cands?.found ?? []).map(candRow)],
-    [items, cands],
+    () => [...items.map(r => ({ level: r.level, trust: trustOf(r), google: googleState(signals[r.id]) })), ...(cands?.found ?? []).map(candRow)],
+    [items, cands, signals],
   );
-  const levelCounts = useMemo(() => countByLevel(rows, trustFilter), [rows, trustFilter]);
-  const trustCounts = useMemo(() => countByTrust(rows, minLevel), [rows, minLevel]);
+  const filters = useMemo(() => ({ minLevel, trust: trustFilter, google: googleFilter }), [minLevel, trustFilter, googleFilter]);
+  // Contadores y filas visibles usan SIEMPRE matchesFilters: lo que dice el número es lo que se ve.
+  const levelCounts = useMemo(() => countByLevel(rows, filters), [rows, filters]);
+  const trustCounts = useMemo(() => countByTrust(rows, filters), [rows, filters]);
+  const googleCounts = useMemo(() => countByGoogle(rows, filters), [rows, filters]);
   const shownCands = useMemo(
-    () => (cands?.found ?? []).filter(c => matchesFilters(candRow(c), minLevel, trustFilter)),
-    [cands, minLevel, trustFilter],
+    () => (cands?.found ?? []).filter(c => matchesFilters(candRow(c), filters)),
+    [cands, filters],
   );
 
   const filtered = useMemo(
     () => items.filter(r =>
-      matchesFilters({ level: r.level, trust: trustOf(r) }, minLevel, trustFilter) &&
+      matchesFilters({ level: r.level, trust: trustOf(r), google: googleState(signals[r.id]) }, filters) &&
       (r.name + r.cuisine + r.city).toLowerCase().includes(query.toLowerCase())),
-    [items, query, minLevel, trustFilter],
+    [items, query, filters, signals],
   );
   const selected = items.find(r => r.id === selId);
 
@@ -524,6 +528,15 @@ export default function App() {
             </button>
           ))}
         </div>
+        {googleEnabled && (
+          <div className="seg googleseg" role="group" aria-label={t("filter.googleLabel")}>
+            {(["all", "mentions", "none"] as GoogleFilter[]).map(k => (
+              <button key={k} className={googleFilter === k ? "on" : ""} onClick={() => setGoogleFilter(k)}>
+                {t(`googlef.${k}` as Key)}<b>{googleCounts[k]}</b>
+              </button>
+            ))}
+          </div>
+        )}
         <div className="seg trustseg" role="group" aria-label={t("filter.trustLabel")}>
           {TRUST_FILTERS.map(k => (
             <button key={k} className={trustFilter === k ? "on" : ""} onClick={() => setTrustFilter(k)}>
@@ -585,6 +598,7 @@ export default function App() {
                         <h3>{c.name}</h3>
                         <div className="meta"><Rating r={c.rating} n={c.ratingCount} />{[pf.address, pf.city].filter(Boolean).join(", ")}</div>
                         <Tags d={describeCand(c)} lang={lang} extra={c.shop && <span className="gsig shop">{t("g.shop")}</span>} />
+                        {c.possibleDuplicateOf && <p className="dupnote"><Icon name="alert" size={12} />{t("g.possibleDup", { name: c.possibleDuplicateOf })}</p>}
                         <p className="gcount">{c.analyzed > 0 ? t("g.mentionsOf", { n: c.mentions, m: c.analyzed }) : t("g.returnedOnly")}</p>
                         {!sel && c.reviews[0] && <p className="snip"><Highlight text={c.reviews[0].text} /></p>}
                       </div>

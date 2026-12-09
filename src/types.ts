@@ -1,4 +1,5 @@
 import type { SafetyLevel, SourceKind, Verification } from "./classification";
+import type { EvidenceRecord, ReviewState } from "./verification";
 export type { SafetyLevel, SourceKind, Trust, Verification } from "./classification";
 
 // Dos conceptos independientes (ver classification.ts):
@@ -14,8 +15,12 @@ export interface Restaurant {
   cuisine: string;
   level: SafetyLevel;
   sources: SourceKind[]; // un local puede tener varias fuentes
-  verification?: Verification; // solo existe si SafeBite lo ha comprobado y hay fecha y nota
+  verification?: Verification; // solo existe si SafeBite lo ha comprobado y la comprobación sigue vigente
+  expired?: { at: string }; // última comprobación ya caducada: historial, no cuenta como verificación
+  evidence?: EvidenceRecord[]; // historial de evidencia (declarada por el local o comprobada por SafeBite)
+  review?: ReviewState; // pendiente / verificado / pendiente de revisión / caducado
   notes: string;
+  googlePlaceId?: string; // solo el identificador (Google permite conservarlo); nunca contenido de Google
   sourceUrl?: string; // enlace a la prueba (web, carta o Instagram del local)
 }
 

@@ -14,7 +14,8 @@ export type SafetyLevel = 0 | 1 | 2 | 3;
 export type SourceKind = "google" | "osm" | "community" | "venue" | "safebite";
 export type Trust = "verified" | "declared" | "reviews" | "insufficient";
 
-export interface Verification { at: string; note: string }
+/** Verificación VIGENTE de SafeBite. `review_due` = sigue vigente pero toca revisarla pronto. Una caducada no es una Verification: ver Classified.expired. */
+export interface Verification { at: string; note: string; status?: "verified" | "review_due" }
 
 /** Fuentes que pueden DECLARAR un nivel (Google no está entre ellas). */
 const DECLARING: SourceKind[] = ["osm", "community", "venue"];
@@ -29,6 +30,8 @@ export interface Classified {
   level: SafetyLevel;
   sources: SourceKind[];
   verification?: Verification;
+  /** Última verificación, ya caducada: se conserva como historial pero NO cuenta como verificación vigente. */
+  expired?: { at: string };
 }
 
 export function trustOf(r: Classified): Trust {
@@ -106,31 +109,45 @@ export function classifyCandidate(ev: GoogleEvidence): CandidateClass {
   return { level: 0, trust: ev.mentions > 0 ? "reviews" : "insufficient", caution: ev.cautions > 0 };
 }
 
-export interface Description { level: SafetyLevel; trust: Trust; sources: SourceKind[]; caution: boolean }
+export interface Description { level: SafetyLevel; trust: Trust; sources: SourceKind[]; caution: boolean; expiredAt?: string }
 /** Un local con registro propio más la señal de Google: la señal añade fuente y, si procede, aviso. Nunca cambia nivel ni verificación. */
 export function describe(r: Classified, google?: GoogleEvidence): Description {
   const sources: SourceKind[] = google && !r.sources.includes("google") ? [...r.sources, "google"] : r.sources;
-  return { level: r.level, trust: trustOf(r), sources, caution: (google?.cautions ?? 0) > 0 };
+  return { level: r.level, trust: trustOf(r), sources, caution: (google?.cautions ?? 0) > 0, expiredAt: r.verification ? undefined : r.expired?.at };
 }
 
 // ---------------------------------------------------------------- filtros y contadores
 
 export type TrustFilter = "all" | Trust;
-export interface Row { level: SafetyLevel; trust: Trust }
+/** Filtro de Google: con menciones de gluten en reseñas / con Google pero sin menciones visibles. Solo filtra, no clasifica. */
+export type GoogleFilter = "all" | "mentions" | "none";
+export type GoogleState = "mentions" | "none";
+export interface Row { level: SafetyLevel; trust: Trust; google?: GoogleState }
+export interface Filters { minLevel: SafetyLevel; trust: TrustFilter; google: GoogleFilter }
 
-export const matchesFilters = (r: Row, minLevel: SafetyLevel, trust: TrustFilter) =>
-  r.level >= minLevel && (trust === "all" || r.trust === trust);
+/** Estado de Google de un sitio: undefined si Google no ha dicho nada de él. */
+export const googleState = (g?: GoogleEvidence): GoogleState | undefined => (g ? (g.mentions > 0 ? "mentions" : "none") : undefined);
 
-/** Contadores de cada nivel mínimo, respetando el filtro de fiabilidad elegido. */
-export function countByLevel(rows: Row[], trust: TrustFilter): Record<SafetyLevel, number> {
+export const matchesFilters = (r: Row, f: Filters) =>
+  r.level >= f.minLevel && (f.trust === "all" || r.trust === f.trust) && (f.google === "all" || r.google === f.google);
+
+/** Contadores de cada nivel mínimo, respetando los otros filtros. */
+export function countByLevel(rows: Row[], f: Filters): Record<SafetyLevel, number> {
   const out: Record<SafetyLevel, number> = { 0: 0, 1: 0, 2: 0, 3: 0 };
-  for (const l of [0, 1, 2, 3] as SafetyLevel[]) out[l] = rows.filter(r => matchesFilters(r, l, trust)).length;
+  for (const l of [0, 1, 2, 3] as SafetyLevel[]) out[l] = rows.filter(r => matchesFilters(r, { ...f, minLevel: l })).length;
   return out;
 }
 
-/** Contadores de cada filtro de fiabilidad, respetando el nivel mínimo elegido. */
-export function countByTrust(rows: Row[], minLevel: SafetyLevel): Record<TrustFilter, number> {
+/** Contadores de cada filtro de fiabilidad, respetando los otros filtros. */
+export function countByTrust(rows: Row[], f: Filters): Record<TrustFilter, number> {
   const out: Record<TrustFilter, number> = { all: 0, verified: 0, declared: 0, reviews: 0, insufficient: 0 };
-  for (const k of Object.keys(out) as TrustFilter[]) out[k] = rows.filter(r => matchesFilters(r, minLevel, k)).length;
+  for (const k of Object.keys(out) as TrustFilter[]) out[k] = rows.filter(r => matchesFilters(r, { ...f, trust: k })).length;
+  return out;
+}
+
+/** Contadores del filtro de Google, respetando los otros filtros. */
+export function countByGoogle(rows: Row[], f: Filters): Record<GoogleFilter, number> {
+  const out: Record<GoogleFilter, number> = { all: 0, mentions: 0, none: 0 };
+  for (const k of Object.keys(out) as GoogleFilter[]) out[k] = rows.filter(r => matchesFilters(r, { ...f, google: k })).length;
   return out;
 }

@@ -1,7 +1,7 @@
 import { describe as suite, expect, it } from "vitest";
 import {
-  acceptCandidate, analyzeReview, classifyCandidate, countByLevel, countByTrust, describe, matchesFilters,
-  summarizeReviews, trustOf, verificationOf, type Classified, type Row, type SourceKind,
+  acceptCandidate, analyzeReview, classifyCandidate, countByGoogle, countByLevel, countByTrust, describe, matchesFilters,
+  summarizeReviews, trustOf, verificationOf, googleState, type Classified, type Filters, type Row, type SafetyLevel, type SourceKind,
 } from "./classification";
 
 // Datos de PRUEBA: ninguno de estos locales existe.
@@ -183,15 +183,44 @@ suite("invariante: nada automático produce verificación ni un nivel superior",
 
 suite("filtros y contadores", () => {
   const rows: Row[] = [
-    { level: 3, trust: "declared" }, { level: 1, trust: "declared" }, { level: 2, trust: "verified" },
-    { level: 0, trust: "reviews" }, { level: 0, trust: "reviews" }, { level: 0, trust: "insufficient" },
+    { level: 3, trust: "declared" }, { level: 1, trust: "declared", google: "mentions" }, { level: 2, trust: "verified", google: "none" },
+    { level: 0, trust: "reviews", google: "mentions" }, { level: 0, trust: "reviews", google: "mentions" }, { level: 0, trust: "insufficient", google: "none" },
   ];
+  const F = (over: Partial<Filters> = {}): Filters => ({ minLevel: 0, trust: "all", google: "all", ...over });
   it("los candidatos (nivel 0) solo aparecen con «Todos» y nunca en filtros de nivel", () => {
-    expect(countByLevel(rows, "all")).toEqual({ 0: 6, 1: 3, 2: 2, 3: 1 });
-    expect(rows.filter(r => matchesFilters(r, 1, "reviews"))).toEqual([]);
+    expect(countByLevel(rows, F())).toEqual({ 0: 6, 1: 3, 2: 2, 3: 1 });
+    expect(rows.filter(r => matchesFilters(r, F({ minLevel: 1, trust: "reviews" })))).toEqual([]);
   });
   it("contadores de fiabilidad", () => {
-    expect(countByTrust(rows, 0)).toEqual({ all: 6, verified: 1, declared: 2, reviews: 2, insufficient: 1 });
-    expect(countByTrust(rows, 2)).toEqual({ all: 2, verified: 1, declared: 1, reviews: 0, insufficient: 0 });
+    expect(countByTrust(rows, F())).toEqual({ all: 6, verified: 1, declared: 2, reviews: 2, insufficient: 1 });
+    expect(countByTrust(rows, F({ minLevel: 2 }))).toEqual({ all: 2, verified: 1, declared: 1, reviews: 0, insufficient: 0 });
+  });
+  it("filtro de Google: con menciones frente a sin evidencia visible", () => {
+    expect(countByGoogle(rows, F())).toEqual({ all: 6, mentions: 3, none: 2 });
+    expect(rows.filter(r => matchesFilters(r, F({ google: "mentions" }))).every(r => r.google === "mentions")).toBe(true);
+    // un local sin nada de Google no aparece en ninguno de los dos filtros de Google
+    expect(matchesFilters({ level: 3, trust: "declared" }, F({ google: "none" }))).toBe(false);
+    expect(matchesFilters({ level: 3, trust: "declared" }, F({ google: "mentions" }))).toBe(false);
+  });
+  it("googleState: sin señal → undefined; menciones → mentions; sin menciones → none", () => {
+    expect(googleState(undefined)).toBeUndefined();
+    expect(googleState({ analyzed: 5, mentions: 1, cautions: 0 })).toBe("mentions");
+    expect(googleState({ analyzed: 5, mentions: 0, cautions: 0 })).toBe("none");
+    expect(googleState({ analyzed: 0, mentions: 0, cautions: 0 })).toBe("none");
+  });
+  it("coherencia: para TODAS las combinaciones, el contador del filtro activo = lo que se muestra", () => {
+    for (const minLevel of [0, 1, 2, 3] as SafetyLevel[]) for (const trust of ["all", "verified", "declared", "reviews", "insufficient"] as const) for (const google of ["all", "mentions", "none"] as const) {
+      const f = F({ minLevel, trust, google });
+      const shown = rows.filter(r => matchesFilters(r, f)).length;
+      expect(countByLevel(rows, f)[minLevel]).toBe(shown);
+      expect(countByTrust(rows, f)[trust]).toBe(shown);
+      expect(countByGoogle(rows, f)[google]).toBe(shown);
+    }
+  });
+  it("una verificación caducada no cuenta como verificación vigente", () => {
+    const expired: Classified = { level: 2, sources: ["community", "safebite"], expired: { at: "2025-01-01" } };
+    expect(trustOf(expired)).toBe("declared");
+    expect(describe(expired).expiredAt).toBe("2025-01-01");
+    expect(describe(VERIFIED).expiredAt).toBeUndefined();
   });
 });

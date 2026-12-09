@@ -239,3 +239,6 @@ dialog.admin { width: min(720px, 94vw); max-height: 88vh; overflow: auto; }
 .seg::-webkit-scrollbar { display: none; }
 .hint { display: block; line-height: 1.4; }
 .hint .ic { display: inline; vertical-align: -2px; margin-right: 6px; }
+
+.dupnote { display:flex; gap:6px; align-items:flex-start; font-size:.8rem; margin:6px 0 0; padding:6px 8px; border-radius:8px; background:#fff4d6; color:#6b4b00; }
+.googleseg { flex-wrap: wrap; }

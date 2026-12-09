@@ -145,6 +145,11 @@ const es = {
   "source.community": "Comunidad",
   "source.venue": "Declarado por el establecimiento",
   "source.safebite": "Verificado por SafeBite",
+  "filter.googleLabel": "Google Maps",
+  "googlef.all": "Todo Google",
+  "googlef.mentions": "Con menciones en reseñas",
+  "googlef.none": "Sin evidencia visible",
+  "g.possibleDup": "Podría ser «{name}», que ya está en SafeBite. No se ha unido: compruébalo antes de proponerlo.",
 };
 export type Key = keyof typeof es;
 
@@ -285,6 +290,11 @@ const ca: Record<Key, string> = {
   "source.community": "Comunitat",
   "source.venue": "Declarat per l'establiment",
   "source.safebite": "Verificat per SafeBite",
+  "filter.googleLabel": "Google Maps",
+  "googlef.all": "Tot Google",
+  "googlef.mentions": "Amb mencions a ressenyes",
+  "googlef.none": "Sense evidència visible",
+  "g.possibleDup": "Podria ser «{name}», que ja és a SafeBite. No s'ha unit: comprova-ho abans de proposar-lo.",
 };
 
 const en: Record<Key, string> = {
@@ -424,6 +434,11 @@ const en: Record<Key, string> = {
   "source.community": "Community",
   "source.venue": "Declared by the venue",
   "source.safebite": "Verified by SafeBite",
+  "filter.googleLabel": "Google Maps",
+  "googlef.all": "All Google",
+  "googlef.mentions": "Mentioned in reviews",
+  "googlef.none": "No visible evidence",
+  "g.possibleDup": "Might be «{name}», already on SafeBite. It was not merged: check before proposing it.",
 };
 
 const fr: Record<Key, string> = {
@@ -563,6 +578,11 @@ const fr: Record<Key, string> = {
   "source.community": "Communauté",
   "source.venue": "Déclaré par l'établissement",
   "source.safebite": "Vérifié par SafeBite",
+  "filter.googleLabel": "Google Maps",
+  "googlef.all": "Tout Google",
+  "googlef.mentions": "Mentions dans les avis",
+  "googlef.none": "Sans preuve visible",
+  "g.possibleDup": "Pourrait être « {name} », déjà sur SafeBite. Non fusionné : vérifiez avant de le proposer.",
 };
 
 const DICT: Record<Lang, Record<Key, string>> = { es, ca, en, fr };
