@@ -150,7 +150,7 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
           { featureType: "road", elementType: "geometry", stylers: [{ color: "#ffffff" }] },
           { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#efe4d2" }] },
           { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#ffe7b3" }] },
-          { featureType: "poi.business", stylers: [{ visibility: "off" }] },
+          { featureType: "poi.business", elementType: "labels.text.fill", stylers: [{ color: "#9a6b3c" }] },
           { featureType: "poi.attraction", stylers: [{ visibility: "off" }] },
           { featureType: "transit", stylers: [{ visibility: "off" }] },
           { featureType: "road", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
