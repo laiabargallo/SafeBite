@@ -252,7 +252,7 @@ export default function App() {
           <button className="add-btn" onClick={openAdd}>{t("add")}</button>
         </div>
       </header>
-      <div className="disclaimer">{t("disclaimer")}</div>
+      <div className="disclaimer">{t("disclaimer")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
       <div className="filters">
         <button className="chip on" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
         <button className="chip" disabled={loading} onClick={searchHere}>{t("searchHere")}</button>
