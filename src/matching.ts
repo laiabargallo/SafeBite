@@ -67,7 +67,8 @@ export function parseAddress(raw?: string): ParsedAddress | null {
   const tail = first.match(/^(.*?)[\s]+(\d{1,4}[a-z]?)$/i); // «Carrer Major 3»
   if (tail) { first = tail[1]; number = tail[2].toLowerCase(); }
   else if (parts[1] && /^\d{1,4}[a-z]?(?:-\d+)?$/i.test(parts[1])) number = parts[1].toLowerCase(); // «Carrer Major, 3»
-  const street = words(first).filter(w => !STREET_TYPES.has(w) && !NAME_STOP.has(w));
+  let street = words(first).filter(w => !STREET_TYPES.has(w) && !NAME_STOP.has(w));
+  if (!street.length) { const w = words(first); street = w.length > 1 ? w.slice(1) : w; } // «Carrer Gran»: «gran» es aquí el nombre de la calle
   return street.length ? { street, number } : null;
 }
 

@@ -1,42 +1,70 @@
-import { useCallback, useEffect, useState } from "react";
-import { adminDelete, adminList, adminUpdate, type AdminPlace } from "./cloud";
-import { verificationOf } from "./classification";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { adminEvidence, adminLogList, adminPlaces, adminReports, DEFAULT_SETTINGS, fetchSettings, LOG_FAILED, MIGRATION_002_MISSING, type AdminPlace, type AdminReport, type LogEntry, type Settings } from "./cloud";
+import type { EvidenceRecord } from "./verification";
+import { duplicatePairs, openReports, reviewQueues } from "./admin/logic";
+import { type Ctx } from "./admin/ui";
+import Proposals from "./admin/Proposals";
+import EvidenceForm from "./admin/EvidenceForm";
+import Incidents from "./admin/Incidents";
+import Expiry from "./admin/Expiry";
+import History from "./admin/History";
+import Duplicates from "./admin/Duplicates";
 
-type Tab = AdminPlace["status"];
-const TABS: { k: Tab; label: string }[] = [
-  { k: "pending", label: "Pendientes" },
-  { k: "approved", label: "Aprobados" },
-  { k: "rejected", label: "Rechazados" },
-];
-// Niveles DECLARADOS (lo que se afirma del local). Aprobar un local no lo verifica.
-const LEVELS: Record<number, string> = { 0: "Sin información suficiente", 1: "Opciones sin gluten", 2: "Protocolo declarado", 3: "100 % sin gluten declarado" };
+type Tab = "proposals" | "evidence" | "incidents" | "expiry" | "history" | "duplicates";
 
-/** La verificación pide una nota con la evidencia (qué se comprobó y dónde); la fecha la pone la base de datos. */
-function askEvidence(name: string): string | null {
-  const note = window.prompt(`Verificar «${name}»\n\nDescribe la evidencia (qué has comprobado y dónde: web oficial, carta, llamada al local…). Mínimo 10 caracteres.`);
-  if (note == null) return null;
-  if (note.trim().length < 10) { window.alert("La nota de evidencia es demasiado corta; no se verifica."); return null; }
-  return note.trim();
-}
-
-/** Panel de moderación: solo se muestra a la persona administradora. */
+/** Panel de moderación: solo se muestra a la persona administradora (y la base de datos lo exige con RLS). Está en español: es una herramienta interna. */
 export default function Admin({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const [tab, setTab] = useState<Tab>("pending");
-  const [rows, setRows] = useState<AdminPlace[]>([]);
+  const [tab, setTab] = useState<Tab>("proposals");
+  const [places, setPlaces] = useState<AdminPlace[]>([]);
+  const [evidence, setEvidence] = useState<EvidenceRecord[]>([]);
+  const [reports, setReports] = useState<AdminReport[]>([]);
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [mig002, setMig002] = useState(false);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [evPlace, setEvPlace] = useState("");
+  const [now, setNow] = useState(() => new Date());
 
-  const load = useCallback(async (t: Tab) => {
-    setBusy(true); setMsg("");
-    try { setRows(await adminList(t)); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
+  const load = useCallback(async () => {
+    setBusy(true);
+    try {
+      setNow(new Date());
+      setPlaces(await adminPlaces());
+      setSettings(await fetchSettings());
+      try {
+        const [e, r, l] = await Promise.all([adminEvidence(), adminReports(), adminLogList()]);
+        setEvidence(e); setReports(r); setLog(l); setMig002(false);
+      } catch (x) {
+        if (x instanceof Error && x.message === MIGRATION_002_MISSING) { setMig002(true); setEvidence([]); setReports([]); setLog([]); }
+        else throw x;
+      }
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
   }, []);
-  useEffect(() => { void load(tab); }, [tab, load]);
+  useEffect(() => { void load(); }, [load]);
 
-  async function act(fn: () => Promise<void>) {
+  const act = useCallback(async (fn: () => Promise<unknown>) => {
     setBusy(true); setMsg("");
-    try { await fn(); await load(tab); onChanged(); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); }
-  }
+    try { await fn(); } catch (e) {
+      const m = e instanceof Error ? e.message : String(e);
+      setMsg(m.startsWith(LOG_FAILED) ? "La acción se hizo, pero no se pudo anotar en el registro de decisiones. Revísalo." : m);
+    }
+    await load(); onChanged();
+  }, [load, onChanged]);
+
+  const c: Ctx = { places, evidence, reports, log, settings, now, busy, mig002, act, goEvidence: id => { setEvPlace(id); setTab("evidence"); } };
+  const q = useMemo(() => reviewQueues(places, evidence, now, { reviewDays: settings.reviewDays, warnDays: settings.warnDays }), [places, evidence, now, settings]);
+  const count: Partial<Record<Tab, number>> = {
+    proposals: places.filter(p => p.status === "pending").length,
+    incidents: openReports(reports).length,
+    expiry: q.expired.length + q.due.length,
+    duplicates: duplicatePairs(places).length,
+  };
+  const TABS: { k: Tab; label: string }[] = [
+    { k: "proposals", label: "Propuestas" }, { k: "evidence", label: "Evidencia" }, { k: "incidents", label: "Incidencias" },
+    { k: "expiry", label: "Caducidades" }, { k: "history", label: "Historial" }, { k: "duplicates", label: "Duplicados" },
+  ];
 
   return (
     <dialog ref={el => { if (el && !el.open) el.showModal(); }} onClose={onClose} className="admin">
@@ -45,39 +73,17 @@ export default function Admin({ onClose, onChanged }: { onClose: () => void; onC
         <button className="secondary" onClick={onClose}>Cerrar</button>
       </div>
       <div className="admin-tabs">
-        {TABS.map(x => <button key={x.k} className={"chip" + (tab === x.k ? " on" : "")} onClick={() => setTab(x.k)}>{x.label}</button>)}
+        {TABS.map(x => <button key={x.k} className={"chip" + (tab === x.k ? " on" : "")} onClick={() => setTab(x.k)}>{x.label}{count[x.k] ? <b className="tabn">{count[x.k]}</b> : null}</button>)}
       </div>
-      {msg && <p className="muted" style={{ color: "#a52714" }}>{msg}</p>}
+      {mig002 && <p className="muted migwarn">Migración 002 sin aplicar: evidencia, incidencias, historial y periodo de revisión no están disponibles. Las propuestas funcionan como antes.</p>}
+      {msg && <p className="muted" style={{ color: "#a52714" }} role="alert">{msg}</p>}
       {busy && <p className="muted">Cargando…</p>}
-      {!busy && rows.length === 0 && !msg && <p className="muted">No hay nada aquí.</p>}
-      <div className="admin-list">
-        {rows.map(r => (
-          <div className="card admin-card" key={r.id}>
-            <h3>{r.name} {verificationOf(r) && "(verificado)"}</h3>
-            <div className="muted">{[r.cuisine, r.address, r.city].filter(Boolean).join(" · ")}</div>
-            <div className="muted">
-              <a href={`https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`} target="_blank" rel="noreferrer">Ver ubicación ↗</a>
-              {r.source_url && <> · <a href={r.source_url} target="_blank" rel="noreferrer">Prueba ↗</a></>}
-              {" · "}{new Date(r.created_at).toLocaleDateString()}
-            </div>
-            {r.notes && <p className="gp-quote">{r.notes}</p>}
-            {verificationOf(r) && <p className="muted">Verificado el {new Date(r.verified_at as string).toLocaleDateString()}: {r.verification_note}</p>}
-            {r.verified && !verificationOf(r) && <p className="muted" style={{ color: "#a52714" }}>Marcado como verificado sin evidencia registrada: no se muestra como verificado.</p>}
-            <label className="muted">Nivel:{" "}
-              <select value={r.level} onChange={e => act(() => adminUpdate(r.id, { level: Number(e.target.value) }))}>
-                {[0, 1, 2, 3].map(l => <option key={l} value={l}>{LEVELS[l]}</option>)}
-              </select>
-            </label>
-            <div className="admin-actions">
-              {r.status !== "approved" && <button className="chip on" onClick={() => act(() => adminUpdate(r.id, { status: "approved" }))}>Aprobar (sin verificar)</button>}
-              {!verificationOf(r) && <button className="chip" onClick={() => { const note = askEvidence(r.name); if (note) void act(() => adminUpdate(r.id, { status: "approved", verified: true, verification_note: note })); }}>Verificar con evidencia…</button>}
-              {r.verified && <button className="chip" onClick={() => act(() => adminUpdate(r.id, { verified: false }))}>Quitar verificación</button>}
-              {r.status !== "rejected" && <button className="chip" onClick={() => act(() => adminUpdate(r.id, { status: "rejected", verified: false }))}>Rechazar</button>}
-              <button className="chip" onClick={() => { if (confirm(`¿Borrar «${r.name}» para siempre?`)) void act(() => adminDelete(r.id)); }}>Borrar</button>
-            </div>
-          </div>
-        ))}
-      </div>
+      {tab === "proposals" && <Proposals c={c} />}
+      {tab === "evidence" && <EvidenceForm c={c} placeId={evPlace} setPlaceId={setEvPlace} />}
+      {tab === "incidents" && <Incidents c={c} />}
+      {tab === "expiry" && <Expiry c={c} />}
+      {tab === "history" && <History c={c} />}
+      {tab === "duplicates" && <Duplicates c={c} />}
     </dialog>
   );
 }

@@ -202,6 +202,14 @@ export async function adminList(status: AdminPlace["status"]): Promise<AdminPlac
   return (data ?? []) as AdminPlace[];
 }
 
+/** Todos los locales (pendientes, aprobados y rechazados): para calcular caducidades y posibles duplicados. */
+export async function adminPlaces(): Promise<AdminPlace[]> {
+  const c = await client();
+  const { data, error } = await c.from("places").select("*").order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AdminPlace[];
+}
+
 export async function adminUpdate(id: string, patch: Partial<Pick<AdminPlace, "status" | "verified" | "verification_note" | "needs_review" | "level" | "name" | "city" | "address" | "cuisine" | "notes">>) {
   const c = await client();
   const { data, error } = await c.from("places").update(patch).eq("id", id).select("id");

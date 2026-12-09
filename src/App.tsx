@@ -8,7 +8,8 @@ import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
 import { autocomplete, discoverGoogle, fetchPhoto, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
 import Admin from "./Admin";
-import { adminList, cloudEnabled, fetchApproved, isAdmin, LEVEL0_UNSUPPORTED, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
+import { EvidenceView, ReportDialog, ReviewPill } from "./VerificationBox";
+import { adminList, cloudEnabled, DUPLICATE_PLACE, fetchApproved, isAdmin, LEVEL0_UNSUPPORTED, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
 import { classifyCandidate, countByGoogle, countByLevel, countByTrust, describe, googleState, matchesFilters, trustOf, verificationOf, type Description, type GoogleFilter, type Trust, type TrustFilter, type Verification } from "./classification";
 import { sourcesText, trustText } from "./labels";
@@ -132,6 +133,7 @@ export default function App() {
   const [newVersion, setNewVersion] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [reportFor, setReportFor] = useState<Restaurant | null>(null);
   const [loginMsg, setLoginMsg] = useState<{ k: Key; v?: Vars }>();
   const [sending, setSending] = useState(false);
   const [googleOn, setGoogleOn] = useState(false);
@@ -470,6 +472,7 @@ export default function App() {
       sources: ["community"], // las propuestas nuevas nunca nacen verificadas
       notes: String(f.get("notes")),
       sourceUrl: String(f.get("sourceUrl") || "") || undefined,
+      googlePlaceId: prefill?.googlePlaceId,
     };
     if (cloudEnabled) {
       // Con cuentas activadas: se envía como pendiente y no sale en el mapa hasta que se apruebe.
@@ -479,7 +482,7 @@ export default function App() {
         setStatus({ k: "submit.thanks" });
       } catch (err) {
         const m = err instanceof Error ? err.message : String(err);
-        setStatus(m === LEVEL0_UNSUPPORTED ? { k: "submit.needsMigration" } : { k: "submit.error", v: { detail: m } });
+        setStatus(m === DUPLICATE_PLACE ? { k: "submit.duplicate" } : m === LEVEL0_UNSUPPORTED ? { k: "submit.needsMigration" } : { k: "submit.error", v: { detail: m } });
       }
       return;
     }
@@ -659,6 +662,7 @@ export default function App() {
                   <div className="card-body">
                     <h3>{r.name}{r.verification && <span className="verified" title={t("trustf.verified")}><Icon name="shield" size={15} /></span>}</h3>
                     <div className="meta">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</div>
+                    {(r.review?.status === "review_due" || r.review?.status === "expired") && <p style={{ margin: "4px 0 0" }}><ReviewPill r={r} lang={lang} /></p>}
                     <Tags d={describe(r, signals[r.id])} verification={r.verification} lang={lang}
                       extra={signals[r.id] && signals[r.id].analyzed > 0 && <span className="gsig"><GIcon />{t("g.mentionsOf", { n: signals[r.id].mentions, m: signals[r.id].analyzed })}</span>} />
                   </div>
@@ -671,7 +675,11 @@ export default function App() {
                       {t("card.source", { s: sourcesText(describe(r, signals[r.id]).sources) })}
                       {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("card.proof")}</a></>}
                     </p>
+                    <EvidenceView r={r} lang={lang} googleCaution={(signals[r.id]?.cautions ?? 0) > 0} />
                     <Notice />
+                    {cloudEnabled && r.id.startsWith("cloud-") && (
+                      <p><button className="linkbtn" onClick={e => { e.stopPropagation(); if (!user) { setLoginMsg({ k: "report.needLogin" }); setLoginOpen(true); } else setReportFor(r); }}><Icon name="alert" size={13} /> {t("report.button")}</button></p>
+                    )}
                     <GoogleBox r={r} />
                   </div>
                 )}
@@ -719,6 +727,8 @@ export default function App() {
           </form>
         </dialog>
       )}
+
+      {reportFor && <ReportDialog r={reportFor} dialogRef={openModal} onClose={() => setReportFor(null)} />}
 
       {loginOpen && !user && (
         <dialog ref={openModal} onClose={() => setLoginOpen(false)}>

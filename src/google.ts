@@ -68,7 +68,8 @@ export function knownPlaceId(r: Pick<Restaurant, "id" | "googlePlaceId">): strin
 
 async function findPlaceId(r: Restaurant, lang: Lang): Promise<string | null> {
   try { const saved = localStorage.getItem(pidKey(r.id)); if (saved) return saved; } catch { /* sin almacenamiento */ }
-  const data = await call<{ places?: { id: string; location?: { latitude: number; longitude: number } }[] }>(
+  type Hit = { id: string; displayName?: { text: string }; formattedAddress?: string; location?: { latitude: number; longitude: number } };
+  const data = await call<{ places?: Hit[] }>(
     `${BASE}/places:searchText`,
     {
       method: "POST",
@@ -79,12 +80,17 @@ async function findPlaceId(r: Restaurant, lang: Lang): Promise<string | null> {
         locationBias: { circle: { center: { latitude: r.lat, longitude: r.lng }, radius: 200 } },
       }),
     },
-    "places.id,places.location",
+    // Mismos campos de nivel Pro que antes (location ya lo era): se añaden nombre y dirección para no fiarse solo de la distancia.
+    "places.id,places.location,places.displayName,places.formattedAddress",
   );
-  const best = (data.places ?? [])
-    .filter(p => p.location && distM(r.lat, r.lng, p.location.latitude, p.location.longitude) <= 200)
-    .sort((a, b) => distM(r.lat, r.lng, a.location!.latitude, a.location!.longitude) - distM(r.lat, r.lng, b.location!.latitude, b.location!.longitude))[0];
-  if (!best) return null;
+  // La cercanía sola NO identifica un local: solo se acepta un resultado cuyo nombre (y dirección, si la hay) coincidan.
+  const hits = (data.places ?? []).filter((p): p is Hit & { location: { latitude: number; longitude: number } } => Boolean(p.location));
+  const same = hits.filter(p => findMatch(
+    { name: r.name, address: [r.address, r.city].filter(Boolean).join(", "), lat: r.lat, lng: r.lng },
+    [{ name: p.displayName?.text ?? "", address: p.formattedAddress, lat: p.location.latitude, lng: p.location.longitude }],
+  ).same);
+  if (same.length !== 1) return null; // ninguno o ambiguo: mejor sin foto/reseñas que con las de otro local
+  const best = same[0];
   try { localStorage.setItem(pidKey(r.id), best.id); } catch { /* ignorar */ }
   return best.id;
 }

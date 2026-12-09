@@ -113,4 +113,9 @@ describe("parejas para moderación", () => {
     const pairs = findDuplicatePairs(list);
     expect(pairs.map(p => `${p.a.id}-${p.b.id}`)).toEqual(["a-b"]);
   });
+
+  it("una calle cuyo nombre es una palabra «vacía» (Carrer Gran) también distingue direcciones", () => {
+    expect(compareAddress("Carrer Gran 90, Barcelona", "Carrer Major 3, Barcelona")).toBe("different");
+    expect(compareAddress("Carrer Gran 90", "Carrer Gran 90")).toBe("same");
+  });
 });

@@ -45,3 +45,11 @@ Sin `verification` (fecha y nota) el local sale como información aportada, no c
 Ver `src/classification.ts` (código puro, con pruebas en `src/classification.test.ts`; `npm test`).
 Google (reseñas, nombre o aparecer en resultados) nunca asigna nivel ni verificación.
 La migración opcional de la base de datos está en `supabase/migrations/` (con su `.down.sql`).
+
+## Fiabilidad, verificación y moderación
+
+- **Coincidencias** (`src/matching.ts`): el `place_id` de Google manda; sin él se combinan nombre, dirección y distancia. La cercanía sola nunca fusiona y, ante la duda, los locales quedan separados (con un aviso «posible duplicado»).
+- **Evidencia** (`src/verification.ts`): cada comprobación guarda origen (declarado por el local / comprobado por SafeBite), fecha, fuente, web o documento y 7 características Sí/No/Sin datos. Solo una comprobación de SafeBite verifica; caduca a los 180 días (configurable en `app_settings`) y el historial se conserva. Una mención de Google nunca modifica ni revoca una verificación.
+- **Avisos** (`src/reports.ts`): usuarios con cuenta, cola privada, 5/día y 1 por local y día (también en SQL).
+- **Panel** (`src/Admin.tsx`, `src/admin/`): propuestas, evidencia, incidencias, caducidades, historial de decisiones (con motivo) y duplicados.
+- **Base de datos**: `supabase/MIGRATIONS.md` (copia de seguridad, orden, comprobaciones, reversión). Pruebas de permisos en local: `npm run test:db`.
