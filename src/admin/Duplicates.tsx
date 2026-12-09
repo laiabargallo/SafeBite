@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { adminAct, adminUpdate } from "../cloud";
+import { adminModerate } from "../cloud";
 import { duplicatePairs } from "./logic";
 import { ReasonAction, type Ctx } from "./ui";
 
@@ -23,7 +23,7 @@ export default function Duplicates({ c }: { c: Ctx }) {
             ))}
             <div className="admin-actions">
               {[b, a].filter(p => p.status === "pending").map(p => (
-                <ReasonAction key={p.id} label={`Rechazar «${p.name}» (duplicado)`} onDo={r => c.act(() => adminAct({ action: "reject", reason: r, placeId: p.id, placeName: p.name, detail: { duplicateOf: (p === a ? b : a).id } }, () => adminUpdate(p.id, { status: "rejected", verified: false })))} />
+                <ReasonAction key={p.id} label={`Rechazar «${p.name}» (duplicado)`} onDo={r => c.act(() => adminModerate(p.id, "reject", `${r} (duplicado de ${(p === a ? b : a).id.slice(0, 8)})`))} />
               ))}
             </div>
           </div>

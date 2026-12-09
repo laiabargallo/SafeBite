@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { adminDelete, adminUpdate, adminAct, type AdminPlace } from "../cloud";
+import { adminModerate, type AdminPlace, type ModerateAction } from "../cloud";
 import { verificationOf } from "../classification";
 import { duplicatePairs, reviewOf } from "./logic";
 import { ReasonAction, type Ctx } from "./ui";
@@ -14,8 +14,7 @@ export default function Proposals({ c }: { c: Ctx }) {
   const rows = c.places.filter(p => p.status === status);
   const dupOf = (id: string) => dups.filter(d => d.a.id === id || d.b.id === id);
   const opts = { reviewDays: c.settings.reviewDays, warnDays: c.settings.warnDays };
-  const run = (p: AdminPlace, action: Parameters<typeof adminAct>[0]["action"], reason: string, op: () => Promise<unknown>, detail?: Record<string, unknown>) =>
-    c.act(() => adminAct({ action, reason, placeId: p.id, placeName: p.name, detail }, op));
+  const run = (p: AdminPlace, action: ModerateAction, reason: string, level?: number) => c.act(() => adminModerate(p.id, action, reason, level));
 
   return (
     <>
@@ -54,15 +53,15 @@ export default function Proposals({ c }: { c: Ctx }) {
               </label>
               <div className="admin-actions">
                 {levels[p.id] != null && levels[p.id] !== p.level && (
-                  <ReasonAction label="Guardar nivel" onDo={r => run(p, "set_level", r, () => adminUpdate(p.id, { level: levels[p.id] }), { from: p.level, to: levels[p.id] })} />
+                  <ReasonAction label="Guardar nivel" onDo={r => run(p, "set_level", r, levels[p.id])} />
                 )}
-                {p.status !== "approved" && <ReasonAction label="Aprobar (sin verificar)" on onDo={r => run(p, "approve", r, () => adminUpdate(p.id, { status: "approved" }))} />}
+                {p.status !== "approved" && <ReasonAction label="Aprobar (sin verificar)" on onDo={r => run(p, "approve", r)} />}
                 <button className="chip" onClick={() => c.goEvidence(p.id)}>Registrar evidencia / verificar…</button>
-                {p.verified && <ReasonAction label="Quitar verificación" onDo={r => run(p, "unverify", r, () => adminUpdate(p.id, { verified: false }))} />}
-                {p.status === "approved" && !p.needs_review && <ReasonAction label="Pedir nueva revisión" onDo={r => run(p, "request_review", r, () => adminUpdate(p.id, { needs_review: true }))} />}
-                {p.needs_review && <ReasonAction label="Quitar marca de revisión" onDo={r => run(p, "clear_review", r, () => adminUpdate(p.id, { needs_review: false }))} />}
-                {p.status !== "rejected" && <ReasonAction label="Rechazar" onDo={r => run(p, "reject", r, () => adminUpdate(p.id, { status: "rejected", verified: false }))} />}
-                <ReasonAction label="Borrar" onDo={r => run(p, "delete", r, () => adminDelete(p.id))} />
+                {p.verified && <ReasonAction label="Quitar verificación" onDo={r => run(p, "unverify", r)} />}
+                {p.status === "approved" && !p.needs_review && <ReasonAction label="Pedir nueva revisión" onDo={r => run(p, "request_review", r)} />}
+                {p.needs_review && <ReasonAction label="Quitar marca de revisión" onDo={r => run(p, "clear_review", r)} />}
+                {p.status !== "rejected" && <ReasonAction label="Rechazar" onDo={r => run(p, "reject", r)} />}
+                <ReasonAction label="Borrar" onDo={r => run(p, "delete", r)} />
               </div>
             </div>
           );

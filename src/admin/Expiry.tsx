@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { adminAct, adminSaveSettings, adminUpdate } from "../cloud";
+import { adminModerate, adminSaveSettings } from "../cloud";
 import { reviewQueues, type ReviewRow } from "./logic";
 import { ReasonAction, type Ctx } from "./ui";
 import { dayStr } from "./labels";
@@ -16,7 +16,7 @@ export default function Expiry({ c }: { c: Ctx }) {
       </div>
       <div className="admin-actions">
         <button className="chip on" onClick={() => c.goEvidence(x.place.id)}>Nueva comprobación…</button>
-        {x.place.verified && <ReasonAction label="Quitar verificación" onDo={r => c.act(() => adminAct({ action: "unverify", reason: r, placeId: x.place.id, placeName: x.place.name }, () => adminUpdate(x.place.id, { verified: false })))} />}
+        {x.place.verified && <ReasonAction label="Quitar verificación" onDo={r => c.act(() => adminModerate(x.place.id, "unverify", r))} />}
       </div>
     </div>
   );
@@ -42,7 +42,7 @@ export default function Expiry({ c }: { c: Ctx }) {
       </div>
       <div className="admin-actions">
         <ReasonAction label="Guardar periodo" disabled={c.mig002 || (days === c.settings.reviewDays && warn === c.settings.warnDays)}
-          onDo={r => c.act(() => adminAct({ action: "set_settings", reason: r, detail: { from: c.settings, to: { reviewDays: days, warnDays: warn } } }, () => adminSaveSettings({ reviewDays: days, warnDays: warn })))} />
+          onDo={r => c.act(() => adminSaveSettings({ reviewDays: days, warnDays: warn }, r))} />
       </div>
     </>
   );

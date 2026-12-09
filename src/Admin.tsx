@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { adminEvidence, adminLogList, adminPlaces, adminReports, DEFAULT_SETTINGS, fetchSettings, LOG_FAILED, MIGRATION_002_MISSING, type AdminPlace, type AdminReport, type LogEntry, type Settings } from "./cloud";
+import { adminEvidence, adminLogList, adminPlaces, adminReports, DEFAULT_SETTINGS, fetchSettings, MIGRATION_002_MISSING, MIGRATION_003_MISSING, type AdminPlace, type AdminReport, type LogEntry, type Settings } from "./cloud";
 import type { EvidenceRecord } from "./verification";
+import { EVIDENCE_PROBLEM_TEXT } from "./admin/labels";
 import { duplicatePairs, openReports, reviewQueues } from "./admin/logic";
 import { type Ctx } from "./admin/ui";
 import Proposals from "./admin/Proposals";
@@ -13,6 +14,15 @@ import Duplicates from "./admin/Duplicates";
 type Tab = "proposals" | "evidence" | "incidents" | "expiry" | "history" | "duplicates";
 
 /** Panel de moderación: solo se muestra a la persona administradora (y la base de datos lo exige con RLS). Está en español: es una herramienta interna. */
+/** Traduce los errores de las RPC de moderación a mensajes legibles. */
+function adminError(m: string): string {
+  if (m === MIGRATION_003_MISSING) return "Falta aplicar la migración 003 en Supabase (ver supabase/MIGRATIONS.md).";
+  if (m === "REASON_REQUIRED" || m.includes("reason_required")) return "El motivo es obligatorio (mínimo 3 caracteres).";
+  if (m.includes("forbidden")) return "No tienes permiso de administración.";
+  if (m.includes("evidence_insufficient")) return "La evidencia no basta para verificar: " + m.split("evidence_insufficient:")[1]?.split(",").map(c => EVIDENCE_PROBLEM_TEXT[c] ?? c).join(" · ");
+  return m;
+}
+
 export default function Admin({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const [tab, setTab] = useState<Tab>("proposals");
   const [places, setPlaces] = useState<AdminPlace[]>([]);
@@ -42,13 +52,14 @@ export default function Admin({ onClose, onChanged }: { onClose: () => void; onC
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
     setBusy(false);
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  // La carga inicial se difiere un tick: así el efecto no actualiza el estado de forma síncrona.
+  useEffect(() => { const t = setTimeout(() => void load(), 0); return () => clearTimeout(t); }, [load]);
 
   const act = useCallback(async (fn: () => Promise<unknown>) => {
     setBusy(true); setMsg("");
     try { await fn(); } catch (e) {
       const m = e instanceof Error ? e.message : String(e);
-      setMsg(m.startsWith(LOG_FAILED) ? "La acción se hizo, pero no se pudo anotar en el registro de decisiones. Revísalo." : m);
+      setMsg(adminError(m));
     }
     await load(); onChanged();
   }, [load, onChanged]);

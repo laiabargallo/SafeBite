@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { adminAct, adminResolveReport, adminUpdate, type AdminReport } from "../cloud";
+import { adminResolveReport, type AdminReport } from "../cloud";
 import { SUGGEST_REVIEW, openReports } from "./logic";
 import { ReasonAction, type Ctx } from "./ui";
 import { REASON_LABEL, dayStr } from "./labels";
@@ -8,15 +8,9 @@ export default function Incidents({ c }: { c: Ctx }) {
   const [alsoReview, setAlsoReview] = useState<Record<string, boolean>>({});
   const open = openReports(c.reports);
   const closed = c.reports.filter(r => r.status === "dismissed" || r.status === "accepted").slice(0, 15);
+  // Un aviso nunca cambia el nivel ni la verificación: como mucho, el moderador pide una nueva revisión del local (todo en una transacción).
   const resolve = (r: AdminReport, status: AdminReport["status"], reason: string) =>
-    c.act(() => adminAct(
-      { action: status === "accepted" ? "report_accept" : status === "dismissed" ? "report_dismiss" : "report_reviewing", reason, placeId: r.place_id, placeName: r.places?.name, reportId: r.id, detail: { reportReason: r.reason } },
-      async () => {
-        await adminResolveReport(r.id, status, reason);
-        // Un aviso nunca cambia el nivel ni la verificación: como mucho, el moderador pide una nueva revisión del local.
-        if (status === "accepted" && (alsoReview[r.id] ?? SUGGEST_REVIEW.has(r.reason))) await adminUpdate(r.place_id, { needs_review: true });
-      },
-    ));
+    c.act(() => adminResolveReport(r.id, status as "reviewing" | "dismissed" | "accepted", reason, status === "accepted" && (alsoReview[r.id] ?? SUGGEST_REVIEW.has(r.reason)), reason));
   return (
     <>
       <p className="muted">Los avisos son privados. Por sí solos <b>no cambian</b> el nivel ni la verificación: tú decides, y queda en el historial.</p>

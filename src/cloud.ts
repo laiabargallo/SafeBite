@@ -14,6 +14,10 @@ function client(): Promise<SupabaseClient> {
   return clientPromise;
 }
 
+/** Columnas públicas (migración 003 retira el permiso sobre user_id y created_by: nunca se pide `*`). */
+export const PLACE_COLS = "id, created_at, name, city, address, cuisine, lat, lng, level, notes, source_url, status, verified, verified_at, verification_note, origin, legacy_verified, google_place_id, needs_review";
+export const EVIDENCE_COLS = "id, place_id, created_at, basis, source, checked_at, url, features, observations";
+
 interface PlaceRow {
   id: string;
   name: string;
@@ -89,8 +93,8 @@ export async function fetchSettings(): Promise<Settings> {
 export async function fetchApproved(now: Date = new Date()): Promise<Restaurant[]> {
   const c = await client();
   const settings = await fetchSettings();
-  let res = await c.from("places").select("*, place_evidence(*)").eq("status", "approved");
-  if (res.error) res = await c.from("places").select("*").eq("status", "approved"); // sin migración 002
+  let res = await c.from("places").select(`${PLACE_COLS}, place_evidence(${EVIDENCE_COLS})`).eq("status", "approved");
+  if (res.error) res = await c.from("places").select("*").eq("status", "approved"); // base sin migraciones 001/002
   if (res.error) throw new Error(res.error.message);
   return ((res.data ?? []) as PlaceRowWithEvidence[]).map(r => toRestaurant(r, now, settings));
 }
@@ -198,7 +202,7 @@ export async function isAdmin(): Promise<boolean> {
 
 export async function adminList(status: AdminPlace["status"]): Promise<AdminPlace[]> {
   const c = await client();
-  const { data, error } = await c.from("places").select("*").eq("status", status).order("created_at", { ascending: false });
+  const { data, error } = await c.from("places").select(PLACE_COLS).eq("status", status).order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []) as AdminPlace[];
 }
@@ -206,100 +210,101 @@ export async function adminList(status: AdminPlace["status"]): Promise<AdminPlac
 /** Todos los locales (pendientes, aprobados y rechazados): para calcular caducidades y posibles duplicados. */
 export async function adminPlaces(): Promise<AdminPlace[]> {
   const c = await client();
-  const { data, error } = await c.from("places").select("*").order("created_at", { ascending: false });
+  const { data, error } = await c.from("places").select(PLACE_COLS).order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []) as AdminPlace[];
 }
 
-export async function adminUpdate(id: string, patch: Partial<Pick<AdminPlace, "status" | "verified" | "verification_note" | "needs_review" | "level" | "name" | "city" | "address" | "cuisine" | "notes">>) {
-  const c = await client();
-  const { data, error } = await c.from("places").update(patch).eq("id", id).select("id");
-  if (error) throw new Error(error.message);
-  if (!data?.length) throw new Error("No se pudo modificar (¿ejecutaste el SQL de administración?)");
-}
-
-export async function adminDelete(id: string) {
-  const c = await client();
-  const { data, error } = await c.from("places").delete().eq("id", id).select("id");
-  if (error) throw new Error(error.message);
-  if (!data?.length) throw new Error("No se pudo borrar (¿ejecutaste el SQL de administración?)");
-}
-
 // ---- Evidencia, reportes y registro (migración 002) ----
 export interface AdminReport {
-  id: string; created_at: string; reporter_id: string; place_id: string; reason: ReportReason; details: string;
-  status: "open" | "reviewing" | "dismissed" | "accepted"; resolved_at: string | null; resolved_by: string | null; resolution_note: string | null;
+  id: string; created_at: string; place_id: string; reason: ReportReason; details: string;
+  status: "open" | "reviewing" | "dismissed" | "accepted"; resolved_at: string | null; resolution_note: string | null;
   places?: { name: string; city: string } | null;
 }
-export type LogAction = "approve" | "reject" | "delete" | "set_level" | "verify" | "unverify" | "add_evidence" | "request_review" | "clear_review" | "report_accept" | "report_dismiss" | "report_reviewing" | "set_settings" | "other";
-export interface LogEntry { id: number; created_at: string; admin_id: string; action: LogAction; place_id: string | null; place_name: string; report_id: string | null; reason: string; detail: Record<string, unknown> }
+export type LogAction = "approve" | "reject" | "delete" | "set_level" | "verify" | "unverify" | "add_evidence" | "request_review" | "clear_review" | "report_accept" | "report_dismiss" | "report_reviewing" | "set_settings" | "set_limits" | "other";
+export interface LogEntry { id: number; created_at: string; action: LogAction; place_id: string | null; place_name: string; report_id: string | null; reason: string; detail: Record<string, unknown> }
 export const MIGRATION_002_MISSING = "MIGRATION_002_MISSING";
+export const MIGRATION_003_MISSING = "MIGRATION_003_MISSING";
 
 const missing = (e: { code?: string } | null) => e?.code === "42P01" || e?.code === "PGRST205";
 
 /** Toda la evidencia (también la de locales pendientes), más reciente primero. */
 export async function adminEvidence(): Promise<EvidenceRecord[]> {
   const c = await client();
-  const { data, error } = await c.from("place_evidence").select("*").order("checked_at", { ascending: false });
+  const { data, error } = await c.from("place_evidence").select(EVIDENCE_COLS).order("checked_at", { ascending: false });
   if (missing(error)) throw new Error(MIGRATION_002_MISSING);
   if (error) throw new Error(error.message);
   return ((data ?? []) as EvidenceRow[]).map(evidenceFromRow);
 }
 
-export async function adminAddEvidence(placeId: string, rec: EvidenceRecord) {
-  const errs = validateEvidence(rec, new Date());
-  if (errs.length) throw new Error("INVALID_EVIDENCE:" + errs.join(","));
-  const c = await client();
-  const { error } = await c.from("place_evidence").insert({
-    place_id: placeId, basis: rec.basis, source: rec.source, checked_at: rec.checkedAt,
-    url: rec.url || null, features: normalizeFeatures(rec.features), observations: rec.observations?.trim() || null,
-  });
-  if (missing(error)) throw new Error(MIGRATION_002_MISSING);
-  if (error) throw new Error(error.message);
-}
-
 export async function adminReports(): Promise<AdminReport[]> {
   const c = await client();
-  const { data, error } = await c.from("place_reports").select("*, places(name, city)").order("created_at", { ascending: false });
+  const { data, error } = await c.from("place_reports").select("id, created_at, place_id, reason, details, status, resolved_at, resolution_note, places(name, city)").order("created_at", { ascending: false });
   if (missing(error)) throw new Error(MIGRATION_002_MISSING);
   if (error) throw new Error(error.message);
-  return (data ?? []) as AdminReport[];
-}
-
-export async function adminResolveReport(id: string, status: AdminReport["status"], note: string) {
-  const c = await client();
-  const { data, error } = await c.from("place_reports").update({ status, resolution_note: note.trim() || null }).eq("id", id).select("id");
-  if (error) throw new Error(error.message);
-  if (!data?.length) throw new Error("No se pudo modificar el reporte");
+  return (data ?? []) as unknown as AdminReport[];
 }
 
 export async function adminLogList(limit = 100): Promise<LogEntry[]> {
   const c = await client();
-  const { data, error } = await c.from("moderation_log").select("*").order("created_at", { ascending: false }).limit(limit);
+  const { data, error } = await c.from("moderation_log").select("id, created_at, action, place_id, place_name, report_id, reason, detail").order("created_at", { ascending: false }).limit(limit);
   if (missing(error)) throw new Error(MIGRATION_002_MISSING);
   if (error) throw new Error(error.message);
   return (data ?? []) as LogEntry[];
 }
 
-export const LOG_FAILED = "LOG_FAILED";
-/** Ejecuta una decisión y la anota en el registro (quién lo hace lo pone la base de datos: admin_id = auth.uid()).
- *  El motivo es obligatorio. Si la acción se hizo pero no pudo anotarse, lanza LOG_FAILED para que se vea. */
-export async function adminAct<T>(entry: { action: LogAction; reason: string; placeId?: string; placeName?: string; reportId?: string; detail?: Record<string, unknown> }, op: () => Promise<T>): Promise<T> {
-  if (entry.reason.trim().length < 3) throw new Error("REASON_REQUIRED");
-  const out = await op();
+// ---- Decisiones de moderación: todas pasan por RPC que cambian los datos Y los anotan en el registro en UNA transacción (migración 003) ----
+const noFn = (e: { code?: string } | null) => e?.code === "PGRST202" || e?.code === "42883";
+async function rpc(fn: string, args: Record<string, unknown>) {
   const c = await client();
-  const { error } = await c.from("moderation_log").insert({
-    action: entry.action, reason: entry.reason.trim(), place_id: entry.placeId ?? null, place_name: entry.placeName ?? "",
-    report_id: entry.reportId ?? null, detail: entry.detail ?? {},
-  });
-  if (error) throw new Error(`${LOG_FAILED}:${error.message}`);
-  return out;
+  const { error } = await c.rpc(fn, args);
+  if (noFn(error)) throw new Error(MIGRATION_003_MISSING);
+  if (error) throw new Error(error.message);
+}
+const needReason = (reason: string) => { if (reason.trim().length < 3) throw new Error("REASON_REQUIRED"); return reason.trim(); };
+
+export type ModerateAction = "approve" | "reject" | "set_level" | "unverify" | "request_review" | "clear_review" | "delete";
+export async function adminModerate(placeId: string, action: ModerateAction, reason: string, level?: number) {
+  await rpc("admin_moderate_place", { p_place: placeId, p_action: action, p_reason: needReason(reason), p_level: level ?? null });
 }
 
-export async function adminSaveSettings(s: Settings) {
+/** Guarda una comprobación. `verify` solo se acepta si la evidencia es suficiente y coherente (lo comprueba también la base de datos). */
+export async function adminRecordEvidence(placeId: string, rec: EvidenceRecord, verify: boolean, reason: string) {
+  const errs = validateEvidence(rec, new Date());
+  if (errs.length) throw new Error("INVALID_EVIDENCE:" + errs.join(","));
+  await rpc("admin_record_evidence", {
+    p_place: placeId, p_basis: rec.basis, p_source: rec.source, p_checked_at: rec.checkedAt, p_url: rec.url || null,
+    p_features: normalizeFeatures(rec.features), p_observations: rec.observations?.trim() || null, p_verify: verify, p_reason: needReason(reason),
+  });
+}
+
+export async function adminResolveReport(id: string, status: "reviewing" | "dismissed" | "accepted", note: string, requestReview: boolean, reason: string) {
+  await rpc("admin_resolve_report", { p_report: id, p_status: status, p_note: note.trim() || null, p_request_review: requestReview, p_reason: needReason(reason) });
+}
+
+export async function adminSaveSettings(s: Settings, reason: string) {
+  await rpc("admin_save_settings", { p_review_days: s.reviewDays, p_warn_days: s.warnDays, p_reason: needReason(reason) });
+}
+
+// ---- Consumo y costes (migración 003) ----
+export type ApiOp = "search" | "details" | "photo" | "autocomplete";
+export interface UsageRow { day: string; op: ApiOp; sku: string; calls: number; blocked: number; errors: number }
+export interface LimitRow { op: ApiOp; daily_limit: number; monthly_limit: number; enabled: boolean }
+
+export async function adminUsage(days = 62): Promise<UsageRow[]> {
   const c = await client();
-  const { data, error } = await c.from("app_settings").update({ review_days: s.reviewDays, warn_days: s.warnDays, updated_at: new Date().toISOString() }).eq("id", true).select("id");
-  if (missing(error)) throw new Error(MIGRATION_002_MISSING);
+  const { data, error } = await c.rpc("admin_usage_report", { p_days: days });
+  if (noFn(error)) throw new Error(MIGRATION_003_MISSING);
   if (error) throw new Error(error.message);
-  if (!data?.length) throw new Error("No se pudo guardar el periodo de revisión");
+  return (data ?? []) as UsageRow[];
+}
+export async function adminLimits(): Promise<LimitRow[]> {
+  const c = await client();
+  const { data, error } = await c.rpc("admin_get_limits");
+  if (noFn(error)) throw new Error(MIGRATION_003_MISSING);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as LimitRow[];
+}
+export async function adminSetLimits(l: LimitRow, reason: string) {
+  await rpc("admin_set_limits", { p_op: l.op, p_daily: l.daily_limit, p_monthly: l.monthly_limit, p_enabled: l.enabled, p_reason: needReason(reason) });
 }

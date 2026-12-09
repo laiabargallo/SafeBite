@@ -11,7 +11,7 @@ export default function History({ c }: { c: Ctx }) {
         {c.log.map(l => (
           <div className="card admin-card logrow" key={l.id}>
             <div><b>{ACTION_LABEL[l.action] ?? l.action}</b> · {l.place_name || "—"}</div>
-            <div className="muted">{new Date(l.created_at).toLocaleString("es")} · admin {l.admin_id.slice(0, 8)}</div>
+            <div className="muted">{new Date(l.created_at).toLocaleString("es")}</div>
             <div className="gp-quote">{l.reason}</div>
           </div>
         ))}

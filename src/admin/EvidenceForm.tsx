@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { adminAct, adminAddEvidence, adminUpdate } from "../cloud";
-import { EVIDENCE_BASES, EVIDENCE_SOURCES, FEATURE_KEYS, emptyFeatures, validateEvidence, type EvidenceRecord, type Features, type Tri } from "../verification";
+import { adminRecordEvidence } from "../cloud";
+import { EVIDENCE_BASES, EVIDENCE_SOURCES, FEATURE_KEYS, assessEvidence, emptyFeatures, validateEvidence, type EvidenceRecord, type Features, type Tri } from "../verification";
 import { ReasonAction, type Ctx } from "./ui";
-import { dayStr } from "./labels";
+import { EVIDENCE_PROBLEM_TEXT, dayStr } from "./labels";
 
 const SOURCE_LABEL: Record<string, string> = { official_site: "Web oficial", menu_document: "Carta o documento", phone_call: "Llamada", visit: "Visita", certification: "Certificación", other: "Otra fuente" };
 const FEATURE_LABEL: Record<string, string> = {
@@ -29,19 +29,13 @@ export default function EvidenceForm({ c, placeId, setPlaceId }: { c: Ctx; place
   const history = c.evidence.filter(e => e.placeId === placeId).sort((a, b) => b.checkedAt.localeCompare(a.checkedAt));
   const rec: EvidenceRecord = { placeId, basis, source, checkedAt, url: url.trim() || undefined, features, observations: obs.trim() || undefined };
 
-  const save = async (reason: string) => {
+  // Guardar una comprobación parcial siempre se puede; VERIFICAR exige evidencia suficiente y coherente con el nivel mostrado.
+  const problems = place ? assessEvidence(rec, place.level) : [];
+  const save = (verify: boolean) => async (reason: string) => {
     const e = validateEvidence(rec, new Date());
     setErrs(e);
     if (!place || e.length) return;
-    const checked = basis === "safebite_checked";
-    await c.act(() => adminAct(
-      { action: checked ? "verify" : "add_evidence", reason, placeId: place.id, placeName: place.name, detail: { basis, source, checkedAt } },
-      async () => {
-        await adminAddEvidence(place.id, rec);
-        // La comprobación de SafeBite marca el local como verificado (la fecha la pone la base de datos) y limpia la marca de revisión.
-        if (checked) await adminUpdate(place.id, { verified: true, verification_note: (rec.observations && rec.observations.length >= 10 ? rec.observations : `Comprobado: ${rec.url}`).slice(0, 500), needs_review: false });
-      },
-    ));
+    await c.act(() => adminRecordEvidence(place.id, rec, verify, reason));
     setObs(""); setUrl(""); setFeatures(emptyFeatures());
   };
 
@@ -89,8 +83,15 @@ export default function EvidenceForm({ c, placeId, setPlaceId }: { c: Ctx; place
           </label>
           {errs.length > 0 && <ul className="formerr">{errs.map(e => <li key={e}>{ERR[e] ?? e}</li>)}</ul>}
           <div className="admin-actions">
-            <ReasonAction label={basis === "safebite_checked" ? "Guardar comprobación y verificar" : "Guardar declaración del local"} on onDo={save} disabled={c.busy || c.mig002} />
+            <ReasonAction label={basis === "safebite_checked" ? "Guardar comprobación parcial (no verifica)" : "Guardar declaración del local"} onDo={save(false)} disabled={c.busy || c.mig002} />
+            <ReasonAction label="Guardar y verificar" on onDo={save(true)} disabled={c.busy || c.mig002 || problems.length > 0} />
           </div>
+          {problems.length > 0 && (
+            <ul className="formerr" data-testid="verify-problems">
+              <li><b>Aún no se puede verificar:</b></li>
+              {problems.map(x => <li key={x}>{EVIDENCE_PROBLEM_TEXT[x]}</li>)}
+            </ul>
+          )}
           {c.mig002 && <p className="muted" style={{ color: "#a52714" }}>Falta aplicar la migración 002: aún no se puede guardar evidencia.</p>}
           <h4>Historial de evidencia ({history.length})</h4>
           {history.length === 0 && <p className="muted">Sin evidencia registrada. El local figura como «pendiente de verificación».</p>}

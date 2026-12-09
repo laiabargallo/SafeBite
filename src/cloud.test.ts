@@ -15,6 +15,7 @@ function chain(table: string, op: string, arg?: unknown) {
 }
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
+    rpc: (fn: string, arg: unknown) => { calls.push({ table: "rpc:" + fn, op: "rpc", arg }); return Promise.resolve(script("rpc:" + fn, "rpc", arg)); },
     from: (table: string) => ({
       select: (arg?: string) => { calls.push({ table, op: "select", arg }); return chain(table, "select", arg); },
       insert: (arg: unknown) => { calls.push({ table, op: "insert", arg }); return chain(table, "insert", arg); },
@@ -156,32 +157,49 @@ describe("submitPlace", () => {
   });
 });
 
-describe("adminAct: decisiones con motivo y registro", () => {
-  it("exige un motivo y no ejecuta nada sin él", async () => {
-    const op = vi.fn();
-    await expect(cloud.adminAct({ action: "approve", reason: " a " }, op)).rejects.toThrow("REASON_REQUIRED");
-    expect(op).not.toHaveBeenCalled();
-  });
-  it("ejecuta y anota motivo, acción y local (el admin_id lo pone la base de datos)", async () => {
-    const op = vi.fn().mockResolvedValue(7);
-    expect(await cloud.adminAct({ action: "reject", reason: "Duplicado de otro local", placeId: "u1", placeName: "Local" }, op)).toBe(7);
-    expect(calls[0]).toMatchObject({ table: "moderation_log", op: "insert", arg: { action: "reject", reason: "Duplicado de otro local", place_id: "u1", place_name: "Local" } });
-    expect(calls[0].arg).not.toHaveProperty("admin_id");
-  });
-  it("si la acción falla, no se anota nada", async () => {
-    await expect(cloud.adminAct({ action: "approve", reason: "motivo válido" }, () => Promise.reject(new Error("RLS")))).rejects.toThrow("RLS");
+describe("administración: RPC atómicas (cambio + registro en una transacción)", () => {
+  const rec = { basis: "safebite_checked" as const, source: "visit" as const, checkedAt: "2026-05-01", url: "https://x.test/a", features: FEATS as never, observations: "Visita realizada" };
+  it("el motivo es obligatorio y no se llama a la red sin él", async () => {
+    await expect(cloud.adminModerate("u1", "approve", " a ")).rejects.toThrow("REASON_REQUIRED");
     expect(calls).toHaveLength(0);
   });
-  it("si no se puede anotar, se avisa (la acción ya se hizo)", async () => {
-    script = () => ({ error: { message: "permission denied" } });
-    await expect(cloud.adminAct({ action: "approve", reason: "motivo válido" }, async () => 1)).rejects.toThrow(cloud.LOG_FAILED);
+  it("adminModerate llama a UNA sola RPC; el cliente no escribe en el registro ni en las tablas", async () => {
+    await cloud.adminModerate("u1", "set_level", "Se corrige el nivel", 2);
+    expect(calls).toEqual([{ table: "rpc:admin_moderate_place", op: "rpc", arg: { p_place: "u1", p_action: "set_level", p_reason: "Se corrige el nivel", p_level: 2 } }]);
+  });
+  it("evidencia: guardar parcial y verificar son la misma RPC con p_verify distinto", async () => {
+    await cloud.adminRecordEvidence("u1", rec, false, "Comprobación parcial");
+    await cloud.adminRecordEvidence("u1", rec, true, "Verificado tras visita");
+    expect(calls.map(c => (c.arg as { p_verify: boolean }).p_verify)).toEqual([false, true]);
+    expect(calls.every(c => c.table === "rpc:admin_record_evidence")).toBe(true);
+  });
+  it("rechaza una comprobación de SafeBite sin web ni observación, sin llamar a la red", async () => {
+    await expect(cloud.adminRecordEvidence("u1", { ...rec, url: undefined, observations: undefined }, true, "motivo válido")).rejects.toThrow("INVALID_EVIDENCE");
+    expect(calls).toHaveLength(0);
+  });
+  it("si la base rechaza (evidencia insuficiente, permiso), el error llega tal cual", async () => {
+    script = () => ({ error: { message: "evidence_insufficient:too_few" } });
+    await expect(cloud.adminRecordEvidence("u1", rec, true, "motivo válido")).rejects.toThrow("evidence_insufficient:too_few");
+  });
+  it("sin la migración 003 se avisa con un error propio", async () => {
+    script = () => ({ error: { code: "PGRST202", message: "not found" } });
+    await expect(cloud.adminModerate("u1", "approve", "motivo válido")).rejects.toThrow(cloud.MIGRATION_003_MISSING);
+  });
+  it("avisos y ajustes también van por RPC", async () => {
+    await cloud.adminResolveReport("r1", "accepted", "ok", true, "Se revisa");
+    await cloud.adminSaveSettings({ reviewDays: 120, warnDays: 20 }, "Se acorta el periodo");
+    expect(calls.map(c => c.table)).toEqual(["rpc:admin_resolve_report", "rpc:admin_save_settings"]);
   });
 });
 
-describe("adminAddEvidence", () => {
-  it("rechaza una comprobación de SafeBite sin web ni observación, sin llamar a la red", async () => {
-    const rec = { basis: "safebite_checked" as const, source: "visit" as const, checkedAt: "2026-05-01", features: { exclusiveKitchen: "yes" } as never };
-    await expect(cloud.adminAddEvidence("u1", rec)).rejects.toThrow("INVALID_EVIDENCE");
-    expect(calls).toHaveLength(0);
+describe("privacidad: columnas explícitas", () => {
+  it("las lecturas no piden * ni identificadores de colaboradores o moderadores", async () => {
+    script = () => ({ data: [], error: null });
+    await cloud.fetchApproved(NOW); await cloud.adminPlaces(); await cloud.adminEvidence(); await cloud.adminReports(); await cloud.adminLogList();
+    const args = calls.filter(c => c.op === "select" && c.table !== "app_settings").map(c => String(c.arg));
+    for (const a of args) {
+      expect(a).not.toMatch(/user_id|created_by|reporter_id|resolved_by|admin_id/);
+      expect(a.trim()).not.toBe("*");
+    }
   });
 });
