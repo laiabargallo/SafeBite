@@ -71,3 +71,13 @@ section.map { position: relative; }
 
 .searchform { flex: 1 1 180px; display: flex; }
 .searchform input { flex: 1; }
+
+.searchform { position: relative; }
+.suggest { position: absolute; top: 100%; left: 0; right: 0; z-index: 1000; margin: 2px 0 0; padding: 4px 0; list-style: none; background: #fff; border: 1px solid #ccc; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
+.suggest button { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 8px 12px; font: inherit; cursor: pointer; }
+.suggest button:hover { background: #f1f3f4; }
+.gphoto { margin: 6px 0; }
+.gphoto img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; display: block; }
+.gphoto figcaption { font-size: .7rem; color: #666; }
+.gsig.warn { background: #fdecea; color: #a52714; }
+.card.sel { outline: 2px solid #1a73e8; }

@@ -5,7 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
 import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
-import { discoverGoogle, googleEnabled, searchByName, type Candidate, type SearchHit, type Signal } from "./google";
+import { autocomplete, discoverGoogle, googleEnabled, photoUrl, placeById, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
 import { cloudEnabled, fetchApproved, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
 import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
@@ -45,6 +45,16 @@ function GrabMap({ mapRef }: { mapRef: React.MutableRefObject<MapCtl | null> }) 
   return null;
 }
 
+function PhotoBox({ photo }: { photo?: Photo }) {
+  if (!photo) return null;
+  return (
+    <figure className="gphoto">
+      <img src={photoUrl(photo.name, 600)} alt="" loading="lazy" />
+      {photo.author && <figcaption>📷 {photo.authorUri ? <a href={photo.authorUri} target="_blank" rel="noreferrer">{photo.author}</a> : photo.author}</figcaption>}
+    </figure>
+  );
+}
+
 function Badge({ level }: { level: SafetyLevel }) {
   return <span className="badge" style={{ background: LEVEL_COLOR[level] }}>{t(`level.${level}.label` as Key)}</span>;
 }
@@ -75,6 +85,8 @@ export default function App() {
   const [discErr, setDiscErr] = useState<string>();
   const [hits, setHits] = useState<{ q: string; list: SearchHit[] }>();
   const [nameBusy, setNameBusy] = useState(false);
+  const [sugg, setSugg] = useState<{ id: string; text: string }[]>([]);
+  const sessionTok = useRef(crypto.randomUUID());
   const [prefill, setPrefill] = useState<{ name: string; sourceUrl: string }>();
 
   useEffect(() => {
@@ -146,7 +158,21 @@ export default function App() {
     }
   }
 
-  // Enter en el buscador: si es una ciudad/pueblo, el mapa va allí y busca; si es un local, sale en la lista.
+  // Muestra lo encontrado: si es una ciudad/pueblo, el mapa va allí y busca; si es un local, sale en la lista.
+  function showHits(q: string, list: SearchHit[]) {
+    setSugg([]);
+    const first = list[0];
+    if (first?.area) {
+      setQuery("");
+      mapRef.current?.setView(first.lat, first.lng, 13);
+      void load(first.lat, first.lng, false);
+    } else {
+      setHits({ q, list: list.filter(h => !h.area) });
+      if (list[0]) { mapRef.current?.setView(list[0].lat, list[0].lng, 15); setSelId("h" + list[0].gid); }
+    }
+  }
+
+  // Enter en el buscador
   async function searchName(e: React.FormEvent) {
     e.preventDefault();
     const q = query.trim();
@@ -155,16 +181,36 @@ export default function App() {
     setHits(undefined);
     try {
       const c = mapRef.current?.getCenter() ?? { lat: 41.3874, lng: 2.1686 };
-      const list = await searchByName(q, c.lat, c.lng, lang);
-      const first = list[0];
-      if (first?.area) {
-        setQuery("");
-        mapRef.current?.setView(first.lat, first.lng, 13);
-        void load(first.lat, first.lng, false);
-      } else {
-        setHits({ q, list: list.filter(h => !h.area) });
-        if (list[0]) mapRef.current?.setView(list[0].lat, list[0].lng, 15);
-      }
+      showHits(q, await searchByName(q, c.lat, c.lng, lang));
+    } catch (err) {
+      setDiscErr(err instanceof Error ? err.message : String(err));
+    } finally {
+      setNameBusy(false);
+    }
+  }
+
+  // Sugerencias mientras se escribe (espera 300 ms y mínimo 3 letras para no gastar peticiones)
+  useEffect(() => {
+    const q = query.trim();
+    if (!googleEnabled || q.length < 3) { setSugg([]); return; }
+    const h = setTimeout(async () => {
+      try {
+        const c = mapRef.current?.getCenter() ?? { lat: 41.3874, lng: 2.1686 };
+        setSugg((await autocomplete(q, sessionTok.current, c.lat, c.lng, lang)).slice(0, 5));
+      } catch { setSugg([]); }
+    }, 300);
+    return () => clearTimeout(h);
+  }, [query, lang]);
+
+  async function pickSuggestion(sg: { id: string; text: string }) {
+    setSugg([]);
+    setQuery(sg.text);
+    setNameBusy(true);
+    setHits(undefined);
+    try {
+      const hit = await placeById(sg.id, sessionTok.current, lang);
+      sessionTok.current = crypto.randomUUID(); // la sesión termina al elegir
+      if (hit) showHits(sg.text, [hit]);
     } catch (err) {
       setDiscErr(err instanceof Error ? err.message : String(err));
     } finally {
@@ -319,7 +365,12 @@ export default function App() {
         <button className="chip on" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
         <button className="chip" disabled={loading} onClick={searchHere}>{t("searchHere")}</button>
         <form className="searchform" onSubmit={searchName}>
-  <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} />
+          <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} onBlur={() => setTimeout(() => setSugg([]), 150)} />
+          {sugg.length > 0 && (
+            <ul className="suggest">
+              {sugg.map(sg => <li key={sg.id}><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSuggestion(sg)}>🔎 {sg.text}</button></li>)}
+            </ul>
+          )}
         </form>
         {([1, 2, 3] as SafetyLevel[]).map(l => (
           <button key={l} className={"chip" + (minLevel === l ? " on" : "")} onClick={() => setMinLevel(l)}>
@@ -340,9 +391,10 @@ export default function App() {
               <h3 className="cands-title"><GIcon /> {t("g.searchTitle", { q: hits.q })}</h3>
               {hits.list.length === 0 && <p className="muted">{t("g.noHits")}</p>}
               {hits.list.map(h => (
-                <div key={h.gid} className="card cand">
+                <div key={h.gid} className={"card cand" + (selId === "h" + h.gid ? " sel" : "")} onClick={() => setSelId("h" + h.gid)}>
                   <h3>{h.name}</h3>
                   <span className="muted">{h.address}{h.rating != null && ` · ★ ${h.rating}${h.ratingCount != null ? ` (${h.ratingCount})` : ""}`}</span>
+                  {selId === "h" + h.gid && <PhotoBox photo={h.photo} />}
                   <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 1, verified: false, notes: "", source: "user" }} />
                   <div className="row" style={{ marginTop: 6 }}>
                     {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}
@@ -358,8 +410,9 @@ export default function App() {
             <div className="cands">
               <h3 className="cands-title"><GIcon /> {t("g.candTitle")} ({cands.found.length})</h3>
               {cands.found.map(c => (
-                <div key={c.gid} className="card cand">
+                <div key={c.gid} className={"card cand" + (selId === c.gid ? " sel" : "")} onClick={() => setSelId(c.gid)}>
                   <h3>{c.name}</h3>
+                  {c.warn && <span className="gsig warn">⚠ {t("g.warn")}</span>}
                   {c.hundred && <span className="gsig">✔ {t("g.hundred")}</span>}
                   {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
                   <span className="muted">{c.address}{c.rating != null && ` · ★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}`}</span>
@@ -374,6 +427,7 @@ export default function App() {
                       </small>
                     </blockquote>
                   ))}
+                  {selId === c.gid && <PhotoBox photo={c.photo} />}
                   <small className="muted">{t("g.candNote")}</small>
                   <div className="row" style={{ marginTop: 6 }}>
                     {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}
@@ -409,7 +463,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (

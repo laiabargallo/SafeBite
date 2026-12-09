@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GOOGLE_PLACES_KEY } from "./config";
 import { LEVEL_COLOR, type Restaurant } from "./types";
-import type { Candidate } from "./google";
+import { photoUrl, type Candidate } from "./google";
 import { t } from "./i18n";
 
 export interface MapCtl {
@@ -27,8 +27,14 @@ export function loadGoogleMaps(): Promise<void> {
   return loading;
 }
 
-function popup(lines: (string | { href: string; text: string })[]): HTMLElement {
+function popup(lines: (string | { href: string; text: string })[], photo?: { name: string; author?: string }): HTMLElement {
   const div = document.createElement("div");
+  if (photo) {
+    const img = document.createElement("img");
+    img.src = photoUrl(photo.name, 400); img.alt = ""; img.style.cssText = "width:220px;max-height:140px;object-fit:cover;border-radius:6px;display:block;margin-bottom:4px";
+    div.appendChild(img);
+    if (photo.author) { const f = document.createElement("small"); f.textContent = "📷 " + photo.author; f.style.cssText = "display:block;color:#666;margin-bottom:4px"; div.appendChild(f); }
+  }
   lines.forEach((l, i) => {
     if (i) div.appendChild(document.createElement("br"));
     if (typeof l === "string") div.appendChild(document.createTextNode(l));
@@ -52,6 +58,7 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
   const map = useRef<google.maps.Map | null>(null);
   const info = useRef<google.maps.InfoWindow | null>(null);
   const markers = useRef<google.maps.Marker[]>([]);
+  const reg = useRef<Record<string, { mk: google.maps.Marker; content: HTMLElement; lat: number; lng: number }>>({});
   const [ready, setReady] = useState(false);
   const failRef = useRef(onFail);
   failRef.current = onFail;
@@ -92,27 +99,36 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
     if (!m || !ready) return;
     markers.current.forEach(x => x.setMap(null));
     markers.current = [];
-    const add = (lat: number, lng: number, color: string, scale: number, dashed: boolean, content: HTMLElement, click?: () => void) => {
+    reg.current = {};
+    const add = (key: string, lat: number, lng: number, color: string, scale: number, dashed: boolean, content: HTMLElement, click?: () => void) => {
       const mk = new google.maps.Marker({
         map: m, position: { lat, lng },
         icon: { path: google.maps.SymbolPath.CIRCLE, scale, fillColor: color, fillOpacity: 1, strokeColor: dashed ? "#333" : "#fff", strokeWeight: dashed ? 2 : 2 },
       });
       mk.addListener("click", () => { click?.(); info.current?.setContent(content); info.current?.open({ map: m, anchor: mk }); });
       markers.current.push(mk);
+      reg.current[key] = { mk, content, lat, lng };
     };
     for (const r of items) {
-      add(r.lat, r.lng, LEVEL_COLOR[r.level], r.id === selId ? 11 : 8, false,
+      add(r.id, r.lat, r.lng, LEVEL_COLOR[r.level], r.id === selId ? 12 : 8, false,
         popup([r.name, t(`level.${r.level}.desc` as never), r.address || t("noAddress")]), () => selectRef.current(r.id));
     }
     for (const c of cands) {
-      add(c.lat, c.lng, c.hundred ? "#2e7d32" : "#757575", 8, true,
-        popup([c.name, t("g.candTitle"), c.address, ...(c.mapsUri ? [{ href: c.mapsUri, text: t("g.open") + " ↗" }] : [])]));
+      add(c.gid, c.lat, c.lng, c.hundred ? "#2e7d32" : "#757575", c.gid === selId ? 12 : 8, true,
+        popup([c.name, t("g.candTitle"), c.address, ...(c.mapsUri ? [{ href: c.mapsUri, text: t("g.open") + " ↗" }] : [])], c.photo),
+        () => selectRef.current(c.gid));
     }
   }, [items, cands, selId, ready]);
 
   useEffect(() => {
-    const r = itemsRef.current.find(x => x.id === selId);
-    if (r && map.current) { map.current.panTo({ lat: r.lat, lng: r.lng }); if ((map.current.getZoom() ?? 0) < 15) map.current.setZoom(16); }
+    const r = selId ? reg.current[selId] : undefined;
+    const m = map.current;
+    if (r && m) {
+      m.panTo({ lat: r.lat, lng: r.lng });
+      if ((m.getZoom() ?? 0) < 16) m.setZoom(16);
+      info.current?.setContent(r.content); // abre la ficha sobre la chincheta, con foto si hay
+      info.current?.open({ map: m, anchor: r.mk });
+    }
   }, [selId, ready]); // solo al elegir un sitio, no cada vez que cambia la lista
 
   return <div ref={el} style={{ height: "100%", width: "100%" }} />;

@@ -24,6 +24,18 @@ export interface GoogleInfo {
 export const GLUTEN_RE = /([^\s,.;:!?()"]*(?:gluten|glutin|glúten|c[eœé]l[ií][aá]c|c[eœé]liaq|coeliac|zöliakie|zoliakie|celiachi)[^\s,.;:!?()"]*)/gi;
 export const mentionsGluten = (s: string) => new RegExp(GLUTEN_RE.source, "i").test(s);
 
+// Reseñas que mencionan gluten pero para decir que NO lo tienen / no es apto (heurística, no perfecta).
+const NEG_RE = /\b(?:no|ni)\s+(?:\w+\s+){0,3}?(?:tiene|tienen|hay|ofrece|ofrecen|dispone|disponen|opci[oó]n|opciones|carta|men[uú]|apto|aptos)\b[^.!?]{0,30}(?:gluten|cel[ií]ac)|(?:gluten|cel[ií]ac)[^.!?]{0,25}\b(?:no (?:hay|tienen|tiene|disponen|ofrecen)|sin opci)|\bno (?:es|son|era|eran) (?:apto|aptos|seguro|segura)|not (?:safe|suitable)|no gluten[- ]free|(?:don'?t|doesn'?t|do not|does not) (?:have|offer)|\bpas de (?:gluten|sans gluten)/i;
+export const isNegative = (s: string) => NEG_RE.test(s) && !/problema/i.test(s);
+
+export interface Photo { name: string; author?: string; authorUri?: string }
+const toPhoto = (p: { photos?: PlaceDetails["photos"] }): Photo | undefined => {
+  const ph = p.photos?.[0];
+  return ph ? { name: ph.name, author: ph.authorAttributions?.[0]?.displayName, authorUri: ph.authorAttributions?.[0]?.uri } : undefined;
+};
+/** URL de la foto (se pide solo cuando se muestra: cada foto tiene coste). */
+export const photoUrl = (name: string, w = 480) => `https://places.googleapis.com/v1/${name}/media?maxWidthPx=${w}&key=${GOOGLE_PLACES_KEY}`;
+
 const BASE = "https://places.googleapis.com/v1";
 const sessionCache = new Map<string, GoogleInfo | null>(); // solo memoria: las reseñas no se guardan en disco
 
@@ -37,7 +49,7 @@ function distM(lat1: number, lng1: number, lat2: number, lng2: number): number {
 async function call<T>(url: string, init: RequestInit, mask: string): Promise<T> {
   const res = await fetch(url, {
     ...init,
-    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_PLACES_KEY, "X-Goog-FieldMask": mask },
+    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": GOOGLE_PLACES_KEY, ...(mask ? { "X-Goog-FieldMask": mask } : {}) },
   });
   const body = await res.text();
   if (!res.ok) {
@@ -75,6 +87,7 @@ async function findPlaceId(r: Restaurant, lang: Lang): Promise<string | null> {
 }
 
 interface PlaceDetails {
+  photos?: { name: string; authorAttributions?: { displayName?: string; uri?: string }[] }[];
   displayName?: { text: string };
   googleMapsUri?: string;
   rating?: number;
@@ -123,6 +136,8 @@ export async function fetchGoogleInfo(r: Restaurant, lang: Lang): Promise<Google
 
 export interface Signal { mentions: number; hundred: boolean }
 export interface Candidate extends Signal {
+  photo?: Photo;
+  warn?: boolean;
   gid: string;
   name: string;
   address: string;
@@ -150,7 +165,7 @@ const QUERIES: Record<Lang, string[]> = {
   fr: ["gluten", "sans gluten cœliaque", "100% sans gluten"],
 };
 const NAME_RE = /gluten|glutin|c[eé]l[ií]a|coeliac|celiac/i;
-const MASK = "nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews,places.primaryType,places.types";
+const MASK = "nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews,places.primaryType,places.types,places.photos";
 const discoverCache = new Map<string, { checked: number; found: Candidate[]; matched: Record<string, Signal> }>();
 
 // Text Search solo admite restricción rectangular: la zona queda limitada de verdad (no solo "preferida").
@@ -207,12 +222,14 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
       when: v.relativePublishTimeDescription,
       text: v.text?.text ?? v.originalText?.text ?? "",
     }));
-    const hits = reviews.filter(v => mentionsGluten(v.text));
+    const about = reviews.filter(v => mentionsGluten(v.text));
+    const hits = about.filter(v => !isNegative(v.text));
+    const warn = about.length > hits.length;
     const nameSays = NAME_RE.test(p.displayName?.text ?? "");
     const kinds0 = [p.primaryType, ...(p.types ?? [])].filter(Boolean) as string[];
     const food = kinds0.some(k => /restaurant|cafe|bar|bakery|food|pizza|meal|dessert|confectionery/.test(k));
     // Se acepta si las reseñas visibles lo dicen, si el nombre lo dice, o si Google lo devolvió para "gluten" y es un local de comida.
-    if (hits.length === 0 && !nameSays && !(viaGluten.has(p.id) && food)) continue;
+    if (hits.length === 0 && !nameSays && !(viaGluten.has(p.id) && food && !warn)) continue;
     const sig: Signal = { mentions: hits.length, hundred: nameSays || hits.some(v => HUNDRED_RE.test(v.text)) };
     const near = known.filter(k => distM(k.lat, k.lng, la, lo) < 120).sort((a, b) => distM(a.lat, a.lng, la, lo) - distM(b.lat, b.lng, la, lo))[0];
     if (near) { matched[near.id] = sig; continue; }
@@ -220,7 +237,7 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
     const isRestaurant = kinds.some(k => k.includes("restaurant") || k === "cafe" || k === "bar");
     found.push({
       gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "", lat: la, lng: lo,
-      mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount,
+      mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), warn,
       shop: !isRestaurant && kinds.some(k => SHOP_TYPES.includes(k)),
       reviews: hits, ...sig,
     });
@@ -240,6 +257,7 @@ export interface SearchHit {
   mapsUri?: string;
   rating?: number;
   ratingCount?: number;
+  photo?: Photo;
   area: boolean; // ciudad, pueblo o barrio (no un local)
 }
 
@@ -254,15 +272,42 @@ export async function searchByName(text: string, lat: number, lng: number, lang:
         locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 50000 } },
       }),
     },
-    "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.primaryType,places.types",
+    "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.primaryType,places.types,places.photos",
   );
   return (d.places ?? []).filter(p => p.location).map(p => {
     const kinds = [p.primaryType, ...(p.types ?? [])];
     return {
       gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "",
       lat: p.location!.latitude, lng: p.location!.longitude, mapsUri: p.googleMapsUri,
-      rating: p.rating, ratingCount: p.userRatingCount,
+      rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p),
       area: kinds.some(k => k === "locality" || k === "sublocality" || k === "neighborhood" || k === "postal_town" || (k?.startsWith("administrative_area") ?? false)),
     };
   });
+}
+
+const typesArea = (kinds: (string | undefined)[]) => kinds.some(k => k === "locality" || k === "sublocality" || k === "neighborhood" || k === "postal_town" || (k?.startsWith("administrative_area") ?? false));
+
+/** Sugerencias mientras se escribe (Autocomplete). El token de sesión agrupa las peticiones en un solo cobro. */
+export async function autocomplete(input: string, token: string, lat: number, lng: number, lang: Lang): Promise<{ id: string; text: string }[]> {
+  const d = await call<{ suggestions?: { placePrediction?: { placeId: string; text?: { text: string } } }[] }>(
+    `${BASE}/places:autocomplete`,
+    { method: "POST", body: JSON.stringify({ input, sessionToken: token, languageCode: lang, locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 50000 } } }) },
+    "",
+  );
+  return (d.suggestions ?? []).flatMap(x => x.placePrediction ? [{ id: x.placePrediction.placeId, text: x.placePrediction.text?.text ?? "" }] : []);
+}
+
+/** Datos de un sitio elegido en las sugerencias (cierra la sesión de Autocomplete). */
+export async function placeById(id: string, token: string, lang: Lang): Promise<SearchHit | null> {
+  const p = await call<PlaceDetails & { id: string; formattedAddress?: string; primaryType?: string; types?: string[]; location?: { latitude: number; longitude: number } }>(
+    `${BASE}/places/${encodeURIComponent(id)}?languageCode=${lang}&sessionToken=${encodeURIComponent(token)}`,
+    { method: "GET" },
+    "id,displayName,formattedAddress,location,googleMapsUri,rating,userRatingCount,primaryType,types,photos",
+  );
+  if (!p.location) return null;
+  return {
+    gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "",
+    lat: p.location.latitude, lng: p.location.longitude, mapsUri: p.googleMapsUri,
+    rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), area: typesArea([p.primaryType, ...(p.types ?? [])]),
+  };
 }
