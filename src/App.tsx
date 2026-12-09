@@ -158,6 +158,12 @@ export default function App() {
     }
   }
 
+  // La lista se desplaza sola hasta el sitio elegido (en el mapa o en la lista) para saber cuál es.
+  useEffect(() => {
+    if (!selId) return;
+    document.querySelector(`[data-key="${CSS.escape(selId)}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [selId]);
+
   // Muestra lo encontrado: si es una ciudad/pueblo, el mapa va allí y busca; si es un local, sale en la lista.
   function showHits(q: string, list: SearchHit[]) {
     setSugg([]);
@@ -391,7 +397,7 @@ export default function App() {
               <h3 className="cands-title"><GIcon /> {t("g.searchTitle", { q: hits.q })}</h3>
               {hits.list.length === 0 && <p className="muted">{t("g.noHits")}</p>}
               {hits.list.map(h => (
-                <div key={h.gid} className={"card cand" + (selId === "h" + h.gid ? " sel" : "")} onClick={() => setSelId("h" + h.gid)}>
+                <div key={h.gid} data-key={"h" + h.gid} className={"card cand" + (selId === "h" + h.gid ? " sel" : "")} onClick={() => setSelId("h" + h.gid)}>
                   <h3>{h.name}</h3>
                   <span className="muted">{h.address}{h.rating != null && ` · ★ ${h.rating}${h.ratingCount != null ? ` (${h.ratingCount})` : ""}`}</span>
                   {selId === "h" + h.gid && <PhotoBox photo={h.photo} />}
@@ -410,7 +416,7 @@ export default function App() {
             <div className="cands">
               <h3 className="cands-title"><GIcon /> {t("g.candTitle")} ({cands.found.length})</h3>
               {cands.found.map(c => (
-                <div key={c.gid} className={"card cand" + (selId === c.gid ? " sel" : "")} onClick={() => setSelId(c.gid)}>
+                <div key={c.gid} data-key={c.gid} className={"card cand" + (selId === c.gid ? " sel" : "")} onClick={() => setSelId(c.gid)}>
                   <h3>{c.name}</h3>
                   {c.warn && <span className="gsig warn">⚠ {t("g.warn")}</span>}
                   {c.hundred && <span className="gsig">✔ {t("g.hundred")}</span>}
@@ -446,7 +452,7 @@ export default function App() {
             </div>
           )}
           {filtered.map(r => (
-            <div key={r.id} className={"card" + (r.id === selId ? " sel" : "")} onClick={() => setSelId(r.id)}>
+            <div key={r.id} data-key={r.id} className={"card" + (r.id === selId ? " sel" : "")} onClick={() => setSelId(r.id)}>
               <h3>{r.name} {r.verified && "✔"}</h3>
               <Badge level={r.level} />
               {signals[r.id] && <span className="gsig">{signals[r.id].hundred ? "✔ " + t("g.hundred") + " · " : "✔ "}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
@@ -463,7 +469,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (

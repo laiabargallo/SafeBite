@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GOOGLE_PLACES_KEY } from "./config";
 import { LEVEL_COLOR, type Restaurant } from "./types";
-import { photoUrl, type Candidate } from "./google";
+import { GLUTEN_RE, photoUrl, type Candidate } from "./google";
 import { t } from "./i18n";
 
 export interface MapCtl {
@@ -44,6 +44,51 @@ function popup(lines: (string | { href: string; text: string })[], photo?: { nam
   return div;
 }
 
+function el_(tag: string, cls?: string, text?: string): HTMLElement {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text) e.textContent = text;
+  return e;
+}
+
+/** Texto con las palabras de gluten resaltadas (sin innerHTML: el texto de Google nunca se interpreta como HTML). */
+function highlighted(text: string, max = 170): HTMLElement {
+  const short = text.length > max ? text.slice(0, max).replace(/\s+\S*$/, "") + "…" : text;
+  const p = el_("p", "gp-quote");
+  short.split(new RegExp(GLUTEN_RE.source, "gi")).forEach((part, i) => {
+    if (i % 2 === 1) p.appendChild(el_("mark", undefined, part));
+    else p.appendChild(document.createTextNode(part));
+  });
+  return p;
+}
+
+/** Ficha de un sitio descubierto en reseñas: foto, datos y POR QUÉ aparece (las reseñas que hablan de gluten). */
+function candPopup(c: Candidate): HTMLElement {
+  const root = el_("div", "gp");
+  if (c.photo) {
+    const img = document.createElement("img");
+    img.src = photoUrl(c.photo.name, 500); img.alt = ""; img.className = "gp-img";
+    root.appendChild(img);
+    if (c.photo.author) root.appendChild(el_("small", "gp-credit", "📷 " + c.photo.author));
+  }
+  root.appendChild(el_("h4", "gp-title", c.name));
+  const meta = [c.rating != null ? `★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}` : "", c.address].filter(Boolean).join(" · ");
+  if (meta) root.appendChild(el_("div", "gp-meta", meta));
+  const badges = el_("div", "gp-badges");
+  if (c.hundred) badges.appendChild(el_("span", "gsig", "✔ " + t("g.hundred")));
+  if (c.warn) badges.appendChild(el_("span", "gsig warn", "⚠ " + t("g.warn")));
+  if (badges.childNodes.length) root.appendChild(badges);
+  if (c.mentions > 0) root.appendChild(el_("div", "gp-count", t("g.mentions", { n: c.mentions, m: 5 })));
+  c.reviews.slice(0, 2).forEach(v => root.appendChild(highlighted(v.text)));
+  root.appendChild(el_("div", "gp-note", t("g.candNote")));
+  if (c.mapsUri) {
+    const a = el_("a", "gp-link", t("g.open") + " ↗") as HTMLAnchorElement;
+    a.href = c.mapsUri; a.target = "_blank"; a.rel = "noreferrer";
+    root.appendChild(a);
+  }
+  return root;
+}
+
 interface Props {
   items: Restaurant[];
   cands: Candidate[];
@@ -77,7 +122,7 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
       if (dead || !el.current) return;
       const m = new Map(el.current, { center: { lat: 41.3874, lng: 2.1686 }, zoom: 13, streetViewControl: false, mapTypeControl: false, fullscreenControl: false });
       map.current = m;
-      info.current = new google.maps.InfoWindow();
+      info.current = new google.maps.InfoWindow({ maxWidth: 300 });
       ctl.current = {
         getCenter: () => { const c = m.getCenter(); return { lat: c?.lat() ?? 41.3874, lng: c?.lng() ?? 2.1686 }; },
         getRadiusM: () => {
@@ -115,7 +160,7 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
     }
     for (const c of cands) {
       add(c.gid, c.lat, c.lng, c.hundred ? "#2e7d32" : "#757575", c.gid === selId ? 12 : 8, true,
-        popup([c.name, t("g.candTitle"), c.address, ...(c.mapsUri ? [{ href: c.mapsUri, text: t("g.open") + " ↗" }] : [])], c.photo),
+        candPopup(c),
         () => selectRef.current(c.gid));
     }
   }, [items, cands, selId, ready]);

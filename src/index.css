@@ -81,3 +81,16 @@ section.map { position: relative; }
 .gphoto figcaption { font-size: .7rem; color: #666; }
 .gsig.warn { background: #fdecea; color: #a52714; }
 .card.sel { outline: 2px solid #1a73e8; }
+
+.gp { font-family: inherit; max-width: 280px; }
+.gp-img { width: 100%; height: 130px; object-fit: cover; border-radius: 8px; display: block; }
+.gp-credit { display: block; color: #777; font-size: .68rem; margin: 2px 0 4px; }
+.gp-title { margin: 6px 0 2px; font-size: 1rem; line-height: 1.2; }
+.gp-meta { color: #555; font-size: .78rem; margin-bottom: 4px; }
+.gp-badges { margin: 4px 0; }
+.gp-count { font-weight: 600; font-size: .8rem; margin: 4px 0 2px; }
+.gp-quote { margin: 4px 0; padding-left: 8px; border-left: 3px solid #ddd; font-size: .8rem; color: #333; }
+.gp-quote mark { background: #fff176; }
+.gp-note { color: #888; font-size: .7rem; margin: 4px 0; }
+.gp-link { font-size: .85rem; }
+.card.sel { background: #eef4ff; }
