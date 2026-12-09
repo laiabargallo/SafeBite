@@ -4,6 +4,7 @@ const ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
+  "https://overpass.openstreetmap.fr/api/interpreter",
 ];
 
 interface OsmElement {
@@ -16,12 +17,15 @@ interface OsmElement {
 }
 
 export function buildQuery(lat: number, lng: number, radiusM: number): string {
-  // Coincidencias exactas de etiqueta (más rápidas que una expresión regular).
-  // El tipo de local (restaurante, bar…) se filtra después, en el navegador.
+  // Un rectángulo (bbox) es mucho más rápido para Overpass que "alrededor de un punto".
+  // Etiquetas exactas primero; el tipo de local (restaurante, bar…) se filtra en el navegador.
+  const dLat = radiusM / 111320;
+  const dLng = radiusM / (111320 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  const bbox = [lat - dLat, lng - dLng, lat + dLat, lng + dLng].map(n => n.toFixed(5)).join(",");
   return `[out:json][timeout:50];
 (
-  nwr["diet:gluten_free"="only"]["amenity"](around:${radiusM},${lat},${lng});
-  nwr["diet:gluten_free"="yes"]["amenity"](around:${radiusM},${lat},${lng});
+  nwr["diet:gluten_free"="only"]["amenity"](${bbox});
+  nwr["diet:gluten_free"="yes"]["amenity"](${bbox});
 );
 out center tags 300;`;
 }
@@ -95,7 +99,14 @@ export async function searchGlutenFree(lat: number, lng: number, radiusM: number
     try {
       const res = await fetch(url, { method: "POST", body, signal: controllers[i].signal });
       if (!res.ok) throw new Error(`${new URL(url).host}: HTTP ${res.status}`);
-      const json = (await res.json()) as { elements: OsmElement[] };
+      const text = await res.text();
+      let json: { elements?: OsmElement[]; remark?: string };
+      try {
+        json = JSON.parse(text);
+      } catch {
+        throw new Error(`${new URL(url).host}: respuesta no válida (servidor saturado o bloqueado)`);
+      }
+      if (!json.elements) throw new Error(`${new URL(url).host}: ${json.remark ?? "respuesta vacía"}`);
       return parseElements(json.elements);
     } catch (e) {
       const host = new URL(url).host;
