@@ -8,7 +8,11 @@ Ninguna migración está aplicada. **Esta rama no ha tocado la base de datos de 
 | `migrations/001_classification_model.sql` | Nivel 0, `verified_at`/`verification_note`/`origin`, desmarca «verificados» sin evidencia | `001_…down.sql` (se niega si hay locales de nivel 0) |
 | `migrations/002_verification_reports.sql` | `places.google_place_id` (único) y `needs_review`; tablas `app_settings`, `place_evidence`, `place_reports`, `moderation_log`; RLS, restricciones, índices y triggers | `002_…down.sql` (se niega si hay datos; `set app.force_down='on'` para forzar) |
 
-La app funciona con cualquiera de los tres estados: sin 001 ni 002, con 001, con 001+002 (detecta las tablas que faltan y degrada: sin evidencia, sin avisos, periodo de 180 días por defecto).
+| `migrations/003_security_costs.sql` | Privacidad por columnas (`user_id`, `created_by`), **RPC de moderación atómicas** (cambio + registro en una transacción), evidencia suficiente para verificar, antispam sin carreras, tablas y RPC de **control de consumo** de la API de Google | `003_…down.sql` (se niega si hay contadores o decisiones `set_limits`; `set app.force_down='on'` para forzar) |
+
+**La 003 y esta versión del cliente van juntas**: el panel de moderación ya no escribe en las tablas, solo llama a las RPC de la 003 (sin ella muestra «Falta aplicar la migración 003»). La web pública (lectura y propuestas) funciona igual con o sin 003. Orden: 001 → 002 → 003; reversión: 003 → 002 → 001.
+
+La app funciona con cualquiera de los estados: sin 001 ni 002, con 001, con 001+002 (detecta las tablas que faltan y degrada: sin evidencia, sin avisos, periodo de 180 días por defecto).
 
 ## 1. Antes de aplicar: comprobaciones sobre el esquema REAL
 No he podido ver la base real. Ejecuta esto y compáralo con lo esperado antes de nada:
@@ -54,11 +58,29 @@ select grantee, table_name, privilege_type from information_schema.role_table_gr
 Esperado: `anon` solo `SELECT` en `place_evidence` y `app_settings`; `authenticated` sin `UPDATE`/`DELETE` en `place_evidence` ni `moderation_log`.
 Prueba rápida desde la web: sin sesión → ver la ficha de un local; con una cuenta normal → «Informar de un problema» funciona y **no** aparece el botón «Moderar»; con la admin → panel completo.
 
+### Comprobaciones adicionales tras la 003
+```sql
+-- nadie salvo service_role ejecuta las funciones de consumo (esperado: solo service_role en las 3 filas)
+select p.proname, r.rolname from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+  cross join pg_roles r where n.nspname='public' and p.proname in ('api_consume','api_record_error','api_rate_hit')
+  and has_function_privilege(r.oid, p.oid, 'execute') and r.rolname in ('anon','authenticated','service_role');
+-- anon/authenticated no leen identificadores (esperado: false, false)
+select has_column_privilege('anon','public.places','user_id','select'), has_column_privilege('authenticated','public.place_evidence','created_by','select');
+-- sin escrituras directas (esperado: todo false)
+select has_table_privilege('authenticated','public.places','update'), has_table_privilege('authenticated','public.places','delete'),
+       has_table_privilege('authenticated','public.place_evidence','insert'), has_table_privilege('authenticated','public.moderation_log','insert');
+select tablename, rowsecurity from pg_tables where schemaname='public' and tablename in ('api_limits','api_usage_daily','api_rate_buckets');  -- true ×3
+```
+Prueba funcional (proyecto de pruebas): con la cuenta admin, cambiar un nivel desde el panel → aparece en *Historial*; con una cuenta normal, el botón «Moderar» no aparece y la RPC responde `forbidden`.
+
 ## 5. Pruebas automáticas de permisos (en local, no tocan Supabase)
 ```bash
 bash supabase/tests/run_local.sh
 ```
-Levanta un PostgreSQL desechable, simula `anon`/`authenticated`/`auth.uid()`/`auth.jwt()` y ejecuta: esquema base → 001 → 002 → 002 otra vez (idempotencia) → **~65 comprobaciones de permisos** (anónimo, usuaria, otra usuaria, admin) → down de 002 (debe negarse con datos) → down forzado → down de 001. Salida final: `TODO OK`.
+Levanta un PostgreSQL desechable, simula `anon`/`authenticated`/`service_role`/`auth.uid()`/`auth.jwt()` y ejecuta: esquema base → 001 → 002 → 002 otra vez (idempotencia) → **66 comprobaciones de permisos de la 002** → **003** (+ idempotencia) → **~64 comprobaciones de la 003** (privacidad por columnas, RPC atómicas y su registro, evidencia insuficiente, antispam, límites de consumo, limitador) → **concurrencia de `api_consume`: 30 clientes en paralelo con límite 5 deben conseguir exactamente 5** → down de 003 (se niega con datos) → down forzado → 003 otra vez → down limpio → down de 002 → down de 001. Salida final: `TODO OK`.
+También corre en CI (`.github/workflows/ci.yml`, trabajo «database»), que **nunca despliega**.
+
+**Diferencias con Supabase real** (detalle en `docs/architecture-security.md` §5): el stub no incluye los privilegios por defecto de Supabase ni PostgREST/GoTrue; por eso las migraciones revocan/conceden todo de forma explícita y conviene repetir las comprobaciones de arriba en un proyecto de pruebas.
 Qué cubre: lectura pública solo de lo aprobado; la cola de avisos y el registro son privados; los límites (5/día, 1 por local y día, 20 abiertos) y el rechazo de enlaces/texto largo; `reporter_id`/`status`/`resolved_by` no se pueden falsificar; la evidencia y el registro no se editan ni se borran; `created_by`/`admin_id` no se falsifican; un usuario normal no puede poner `needs_review` ni `verified`; `google_place_id` único; el borrado de un local arrastra evidencia y avisos pero conserva el registro.
 
 ## 6. Reversión
@@ -67,8 +89,9 @@ Qué cubre: lectura pública solo de lo aprobado; la cola de avisos y el registr
 3. Restaura el trigger de la 001 (lo hace el propio down).
 
 ## 7. Limitaciones conocidas
-- El registro de decisiones lo escribe el panel (acción + anotación, no atómicas). Un cambio hecho a mano en el SQL Editor / Table Editor no queda anotado. Si la anotación falla, el panel avisa.
+- Los cambios hechos a mano en el SQL Editor / Table Editor (rol `postgres`) saltan las RPC y **no quedan anotados**: la API pública ya no puede hacerlos, pero quien tenga acceso al panel de Supabase sí.
 - El índice único de `google_place_id` revela a quien propone que ya existe una propuesta con ese identificador (aunque esté pendiente).
-- `is_admin()` sigue comparando el email del JWT con uno fijo (heredado). No lo he cambiado.
-- Los límites de reportes cuentan por cuenta, no por persona real: se pueden esquivar con varias cuentas. Es una mitigación, no una garantía.
+- `is_admin()` sigue comparando el email del JWT con uno fijo (heredado; ver `docs/architecture-security.md` §4). No lo he cambiado.
+- Los límites de reportes y propuestas cuentan por cuenta, no por persona real: se pueden esquivar con varias cuentas. Es una mitigación, no una garantía.
 - No se guarda contenido de Google salvo el `place_id` (permitido por sus condiciones).
+- Los contadores de consumo (`api_usage_daily`) son una estimación interna, no la factura de Google.

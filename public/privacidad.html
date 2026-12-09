@@ -9,77 +9,105 @@
   h1 { font-size: 1.5rem; } h2 { font-size: 1.1rem; margin-top: 1.6em; }
   a { color: #2f8f5b; } hr { margin: 2.5em 0; border: 0; border-top: 1px solid #ddd; }
   .note { background: #fff6df; padding: 8px 12px; border-radius: 8px; font-size: .9rem; }
+  .todo { background: #ffe3e0; padding: 1px 5px; border-radius: 4px; font-weight: 600; }
 </style>
 </head>
 <body>
 <p><a href="./">← SafeBite</a></p>
 
-<h1>Política de privacidad</h1>
+<h1>Política de privacidad <small>(borrador)</small></h1>
 <p>Última actualización: 9 de diciembre de 2026 · <a href="#en">English version below</a></p>
+<p class="note"><b>BORRADOR.</b> Este texto describe cómo funciona hoy el servicio, pero <b>no es asesoramiento jurídico</b> ni garantiza el cumplimiento del RGPD u otras normas: debe revisarlo un profesional antes de publicarse como definitivo. Los campos marcados como <span class="todo">[PENDIENTE]</span> los tiene que completar la persona o entidad responsable. La traducción al catalán y al francés también está <span class="todo">[PENDIENTE]</span>.</p>
+
+<h2>Responsable del tratamiento</h2>
+<p><span class="todo">[PENDIENTE: nombre o razón social]</span> · <span class="todo">[PENDIENTE: NIF/CIF]</span> · <span class="todo">[PENDIENTE: dirección postal]</span> · <span class="todo">[PENDIENTE: correo de contacto de privacidad]</span> · <span class="todo">[PENDIENTE: delegado de protección de datos, si procede]</span></p>
 
 <h2>Qué es SafeBite</h2>
-<p>SafeBite es una web para encontrar restaurantes sin gluten. Los datos de los locales proceden de OpenStreetMap y de aportaciones de usuarios; la información es orientativa y debe confirmarse siempre con el restaurante.</p>
+<p>SafeBite es una web para encontrar restaurantes sin gluten. Los datos de los locales proceden de OpenStreetMap, de aportaciones de usuarios, de comprobaciones de moderadores y, de forma complementaria, de lo que dicen las reseñas visibles en Google Maps. La información es orientativa y debe confirmarse siempre con el restaurante.</p>
 
 <h2>Qué datos tratamos</h2>
 <ul>
-  <li><b>Sin cuenta:</b> puedes usar la web sin registrarte. Tu ubicación solo se usa en tu navegador, si pulsas «Cerca de mí», para buscar locales cercanos. No la guardamos en ningún servidor nuestro.</li>
-  <li><b>Con cuenta (para proponer locales):</b> tu correo electrónico y un identificador de usuario. Si entras con Google, recibimos de Google tu correo y tu nombre de perfil.</li>
-  <li><b>Lo que propones:</b> nombre, dirección, coordenadas, notas y enlace de prueba de cada local que envíes, asociados a tu identificador de usuario. Los locales se publican solo después de que los revisemos.</li>
-  <li><b>En tu dispositivo:</b> guardamos tu idioma y una copia temporal de las búsquedas recientes (almacenamiento local del navegador). No usamos cookies de publicidad ni herramientas de analítica.</li>
+  <li><b>Sin cuenta:</b> puedes usar la web sin registrarte. Tu ubicación solo se usa en tu navegador, si pulsas «Cerca de mí». No la guardamos en ninguna base de datos nuestra.</li>
+  <li><b>Con cuenta (para proponer locales o informar de un problema):</b> tu correo electrónico y un identificador de usuario. Si entras con Google, recibimos de Google tu correo y tu nombre de perfil.</li>
+  <li><b>Lo que propones o comunicas:</b> nombre, dirección, coordenadas, notas y enlace de prueba de cada local; y los avisos de problemas (motivo y texto). Se asocian a tu identificador de usuario <b>solo para evitar abusos</b>: ese identificador no se muestra públicamente ni a otros usuarios, y los avisos solo los ve el equipo de moderación.</li>
+  <li><b>Moderación:</b> cada decisión de un moderador (aprobar, verificar, cambiar nivel…) queda anotada con fecha, motivo y el identificador del moderador. Ese identificador no se muestra públicamente.</li>
+  <li><b>Control de consumo y antiabuso del servidor:</b> cuando usas las búsquedas con datos de Google, tu navegador se comunica con una función de servidor nuestra (no directamente con Google). Esa función calcula un <i>código irreversible</i> a partir de tu dirección IP y una sal secreta que cambia cada día, <b>solo para limitar el número de peticiones por minuto y día</b>; no guardamos tu IP ni tu búsqueda ni tu ubicación exacta. Ese código se conserva como máximo 24 horas. Aparte guardamos contadores agregados (día, tipo de operación y número de peticiones) sin ningún dato personal. Si el servicio lo necesita para su funcionamiento, la IP puede quedar en los registros técnicos de Supabase <span class="todo">[PENDIENTE: confirmar retención de registros de Supabase/Cloudflare]</span>.</li>
+  <li><b>En tu dispositivo:</b> guardamos tu idioma, una copia temporal de las búsquedas recientes y los identificadores de Google (<i>place_id</i>) de locales ya localizados (almacenamiento local del navegador). No usamos cookies de publicidad ni herramientas de analítica propias.</li>
 </ul>
 
 <h2>Para qué los usamos</h2>
-<p>Para permitirte entrar, recibir y revisar tus propuestas de locales y mantener la seguridad del servicio. No vendemos tus datos ni los usamos para publicidad.</p>
+<p>Para permitirte entrar, recibir y revisar tus propuestas y avisos, mantener la seguridad del servicio, evitar abusos y controlar el gasto de servicios de terceros. No vendemos tus datos ni los usamos para publicidad. <span class="todo">[PENDIENTE: base jurídica de cada finalidad (consentimiento, contrato, interés legítimo…)]</span></p>
 
-<h2>Con quién se comparten</h2>
+<h2>Con quién se comparten (proveedores)</h2>
 <ul>
-  <li><b>Supabase:</b> aloja la base de datos y gestiona el inicio de sesión.</li>
-  <li><b>Google:</b> solo si eliges «Continuar con Google».</li>
+  <li><b>Supabase:</b> aloja la base de datos, gestiona el inicio de sesión y ejecuta la función de servidor. <span class="todo">[PENDIENTE: región del proyecto y acuerdo de encargado de tratamiento]</span></li>
+  <li><b>Google (Places API):</b> cuando buscas o pides datos de un sitio, nuestra función de servidor envía a Google el texto buscado y una posición aproximada. Tu IP no se envía a Google en estas peticiones (las hace nuestro servidor). Mostramos contenido de Google (valoraciones, reseñas, fotos) con su autoría, según sus condiciones, y <b>no lo guardamos</b> más allá de tu sesión (solo conservamos el identificador <i>place_id</i>).</li>
+  <li><b>Google (mapa y fotos):</b> si se muestra el mapa de Google, tu navegador se conecta a Google (recibe tu IP y puede usar cookies o almacenamiento propio, según sus políticas) y las fotos se cargan desde servidores de Google.</li>
+  <li><b>Google (inicio de sesión):</b> solo si eliges «Continuar con Google».</li>
+  <li><b>OpenStreetMap:</b> el mapa alternativo y la búsqueda de coordenadas a partir de una dirección (Nominatim) usan sus servidores, que reciben tu IP y el texto de la dirección.</li>
   <li><b>GitHub Pages:</b> aloja la web (puede registrar direcciones IP de las visitas).</li>
-  <li><b>OpenStreetMap:</b> el mapa se descarga de sus servidores, que reciben tu dirección IP al cargar los mapas.</li>
 </ul>
+<p>Algunos de estos proveedores pueden tratar datos fuera del Espacio Económico Europeo. <span class="todo">[PENDIENTE: mecanismo de transferencias internacionales aplicable]</span></p>
 
 <h2>Cuánto tiempo los conservamos</h2>
-<p>Tus datos de cuenta y tus propuestas se conservan mientras mantengas la cuenta o hasta que pidas su eliminación.</p>
+<ul>
+  <li>Cuenta y propuestas: mientras mantengas la cuenta o hasta que pidas su eliminación.</li>
+  <li>Avisos de problemas y registro de moderación: <span class="todo">[PENDIENTE: plazo de conservación]</span>.</li>
+  <li>Código de limitación de ritmo: como máximo 24 horas. Contadores agregados de consumo: <span class="todo">[PENDIENTE: plazo]</span>.</li>
+</ul>
 
 <h2>Tus derechos</h2>
-<p>Puedes pedir acceso, rectificación o eliminación de tus datos, así como oponerte a su tratamiento o pedir su portabilidad, y presentar una reclamación ante tu autoridad de protección de datos (en España, la AEPD). Para ejercer estos derechos, escribe abriendo una incidencia en <a href="https://github.com/laiabargallo/SafeBite/issues">github.com/laiabargallo/SafeBite/issues</a> indicando solo que quieres ejercer tus derechos (no publiques datos personales ahí; te responderemos para continuar por un canal privado).</p>
+<p>Puedes pedir acceso, rectificación o eliminación de tus datos, oponerte a su tratamiento, pedir su limitación o portabilidad y presentar una reclamación ante tu autoridad de protección de datos (en España, la AEPD). Para ejercer estos derechos, escribe a <span class="todo">[PENDIENTE: correo de contacto]</span> o, mientras tanto, abre una incidencia en <a href="https://github.com/laiabargallo/SafeBite/issues">github.com/laiabargallo/SafeBite/issues</a> indicando solo que quieres ejercer tus derechos (no publiques datos personales ahí; te responderemos para continuar por un canal privado).</p>
 
-<p class="note">Este es un proyecto personal en fase inicial. Esta política se actualizará cuando cambie el servicio.</p>
+<p class="note">Este es un proyecto en fase inicial. Esta política se actualizará cuando cambie el servicio.</p>
 
 <hr>
 
-<h1 id="en">Privacy policy</h1>
+<h1 id="en">Privacy policy <small>(draft)</small></h1>
 <p lang="en">Last updated: 9 December 2026</p>
 
 <div lang="en">
+<p class="note"><b>DRAFT.</b> This text describes how the service works today, but it is <b>not legal advice</b> and does not guarantee GDPR or other compliance: a professional must review it before it is published as final. Fields marked <span class="todo">[TO DO]</span> must be completed by the responsible person or organisation. The Catalan and French translations are also <span class="todo">[TO DO]</span>.</p>
+
+<h2>Controller</h2>
+<p><span class="todo">[TO DO: name or company]</span> · <span class="todo">[TO DO: tax ID]</span> · <span class="todo">[TO DO: postal address]</span> · <span class="todo">[TO DO: privacy contact email]</span> · <span class="todo">[TO DO: data protection officer, if applicable]</span></p>
+
 <h2>What SafeBite is</h2>
-<p>SafeBite is a website for finding gluten-free restaurants. Venue data comes from OpenStreetMap and user contributions; it is for guidance only and should always be confirmed with the restaurant.</p>
+<p>SafeBite is a website for finding gluten-free restaurants. Venue data comes from OpenStreetMap, user contributions, moderator checks and, as a complement, what visible Google Maps reviews say. It is for guidance only and should always be confirmed with the restaurant.</p>
 
 <h2>What data we process</h2>
 <ul>
-  <li><b>Without an account:</b> you can use the site without signing up. Your location is only used in your browser, if you tap “Near me”, to search nearby places. We do not store it on any server of ours.</li>
-  <li><b>With an account (to suggest places):</b> your email address and a user ID. If you sign in with Google, we receive your email and profile name from Google.</li>
-  <li><b>What you suggest:</b> the name, address, coordinates, notes and proof link of each place you submit, linked to your user ID. Places are published only after we review them.</li>
-  <li><b>On your device:</b> we store your language and a temporary copy of recent searches (browser local storage). We use no advertising cookies and no analytics tools.</li>
+  <li><b>Without an account:</b> you can use the site without signing up. Your location is only used in your browser, if you tap “Near me”. We do not store it in any database of ours.</li>
+  <li><b>With an account (to suggest places or report a problem):</b> your email address and a user ID. If you sign in with Google, we receive your email and profile name from Google.</li>
+  <li><b>What you suggest or report:</b> name, address, coordinates, notes and proof link of each place; and problem reports (reason and text). They are linked to your user ID <b>only to prevent abuse</b>: that ID is never shown publicly or to other users, and reports are visible only to the moderation team.</li>
+  <li><b>Moderation:</b> each moderator decision (approve, verify, change level…) is logged with date, reason and the moderator’s ID. That ID is not shown publicly.</li>
+  <li><b>Server-side consumption and anti-abuse controls:</b> when you use searches backed by Google data, your browser talks to a server function of ours (not directly to Google). That function computes an <i>irreversible code</i> from your IP address and a secret salt that changes daily, <b>only to limit requests per minute and day</b>; we do not store your IP, your search text or your exact location. That code is kept for 24 hours at most. We also keep aggregated counters (day, operation type and number of requests) with no personal data. The IP may remain in Supabase’s technical logs if the service needs it to operate <span class="todo">[TO DO: confirm Supabase/Cloudflare log retention]</span>.</li>
+  <li><b>On your device:</b> we store your language, a temporary copy of recent searches and Google identifiers (<i>place_id</i>) of places already located (browser local storage). We use no advertising cookies and no analytics tools of our own.</li>
 </ul>
 
 <h2>Why we use it</h2>
-<p>To let you sign in, to receive and review your place suggestions, and to keep the service secure. We do not sell your data or use it for advertising.</p>
+<p>To let you sign in, to receive and review your suggestions and reports, to keep the service secure, to prevent abuse and to control spending on third-party services. We do not sell your data or use it for advertising. <span class="todo">[TO DO: legal basis for each purpose (consent, contract, legitimate interest…)]</span></p>
 
-<h2>Who it is shared with</h2>
+<h2>Who it is shared with (providers)</h2>
 <ul>
-  <li><b>Supabase:</b> hosts the database and handles sign-in.</li>
-  <li><b>Google:</b> only if you choose “Continue with Google”.</li>
+  <li><b>Supabase:</b> hosts the database, handles sign-in and runs the server function. <span class="todo">[TO DO: project region and data processing agreement]</span></li>
+  <li><b>Google (Places API):</b> when you search or ask for a place’s details, our server function sends Google the search text and an approximate position. Your IP is not sent to Google in those requests (our server makes them). We show Google content (ratings, reviews, photos) with attribution, under its terms, and <b>do not store it</b> beyond your session (we only keep the <i>place_id</i> identifier).</li>
+  <li><b>Google (map and photos):</b> if the Google map is shown, your browser connects to Google (it receives your IP and may use its own cookies or storage, per its policies) and photos load from Google servers.</li>
+  <li><b>Google (sign-in):</b> only if you choose “Continue with Google”.</li>
+  <li><b>OpenStreetMap:</b> the alternative map and the address-to-coordinates lookup (Nominatim) use their servers, which receive your IP and the address text.</li>
   <li><b>GitHub Pages:</b> hosts the site (it may log visitors’ IP addresses).</li>
-  <li><b>OpenStreetMap:</b> map tiles are downloaded from their servers, which receive your IP address when maps load.</li>
 </ul>
+<p>Some of these providers may process data outside the European Economic Area. <span class="todo">[TO DO: applicable international transfer mechanism]</span></p>
 
 <h2>How long we keep it</h2>
-<p>Your account data and suggestions are kept while you keep your account, or until you ask for deletion.</p>
+<ul>
+  <li>Account and suggestions: while you keep your account, or until you ask for deletion.</li>
+  <li>Problem reports and moderation log: <span class="todo">[TO DO: retention period]</span>.</li>
+  <li>Rate-limit code: 24 hours at most. Aggregated consumption counters: <span class="todo">[TO DO: period]</span>.</li>
+</ul>
 
 <h2>Your rights</h2>
-<p>You can request access, rectification or deletion of your data, object to its processing or ask for portability, and lodge a complaint with your data protection authority. To exercise these rights, open an issue at <a href="https://github.com/laiabargallo/SafeBite/issues">github.com/laiabargallo/SafeBite/issues</a> stating only that you wish to exercise your rights (do not post personal data there; we will reply to continue through a private channel).</p>
+<p>You can request access, rectification or deletion of your data, object to its processing, ask for restriction or portability, and lodge a complaint with your data protection authority. To exercise these rights, write to <span class="todo">[TO DO: contact email]</span> or, meanwhile, open an issue at <a href="https://github.com/laiabargallo/SafeBite/issues">github.com/laiabargallo/SafeBite/issues</a> stating only that you wish to exercise your rights (do not post personal data there; we will reply to continue through a private channel).</p>
 </div>
 </body>
 </html>
