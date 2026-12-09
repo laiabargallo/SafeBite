@@ -30,8 +30,7 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof P; siz
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <defs><linearGradient id="sbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFD86B" /><stop offset="1" stopColor="#FFA04D" /></linearGradient></defs>
-      <path fill="url(#sbg)" d="M16 2.5C9.6 2.5 4.5 7.6 4.5 13.9c0 7.7 11.5 15.6 11.5 15.6s11.5-7.9 11.5-15.6C27.5 7.6 22.4 2.5 16 2.5z" />
+      <path fill="#FFB347" d="M16 2.5C9.6 2.5 4.5 7.6 4.5 13.9c0 7.7 11.5 15.6 11.5 15.6s11.5-7.9 11.5-15.6C27.5 7.6 22.4 2.5 16 2.5z" />
       <path d="M10.8 14.2l3.7 3.7 6.8-7.3" stroke="#2b2118" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );

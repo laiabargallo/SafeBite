@@ -538,16 +538,18 @@ export default function App() {
             <div className="hero">
               <h2>{t("hero.title")}</h2>
               <p className="hero-text">{t("hero.text")}</p>
-              <button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button>
+              <div className="hero-cta">
+                <button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button>
+                <span className="hand" aria-hidden="true">
+                  <svg width="34" height="22" viewBox="0 0 34 22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M32 12C24 3 12 4 4 10M4 10l7-6M4 10l8 4" /></svg>
+                  {t("hero.note")}
+                </span>
+              </div>
               <p className="hero-try">{t("hero.try")}</p>
               <div className="city-row">
                 {CITIES.map(c => <button key={c.name.en} className="city" disabled={loading} onClick={() => goCity(c)}>{c.name[lang]}</button>)}
               </div>
-              <ul className="features">
-                <li><span className="fi blue"><Icon name="check" size={16} /></span><div><b>{t("hero.v1t")}</b><span>{t("hero.v1d")}</span></div></li>
-                <li><span className="fi yellow"><GIcon /></span><div><b>{t("hero.v2t")}</b><span>{t("hero.v2d")}</span></div></li>
-                <li><span className="fi orange"><Icon name="shield" size={16} /></span><div><b>{t("hero.v3t")}</b><span>{t("hero.v3d")}</span></div></li>
-              </ul>
+              <p className="honest">{t("hero.honest")}</p>
             </div>
           )}
           {filtered.length > 0 && <h3 className="section-title">SafeBite · {filtered.length}</h3>}
