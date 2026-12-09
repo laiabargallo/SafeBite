@@ -5,7 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
 import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
-import { discoverGoogle, googleEnabled, type Candidate, type Signal } from "./google";
+import { discoverGoogle, googleEnabled, searchByName, type Candidate, type SearchHit, type Signal } from "./google";
 import { cloudEnabled, fetchApproved, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
 import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
@@ -73,6 +73,8 @@ export default function App() {
   const [signals, setSignals] = useState<Record<string, Signal>>({});
   const [discovering, setDiscovering] = useState(false);
   const [discErr, setDiscErr] = useState<string>();
+  const [hits, setHits] = useState<{ q: string; list: SearchHit[] }>();
+  const [nameBusy, setNameBusy] = useState(false);
   const [prefill, setPrefill] = useState<{ name: string; sourceUrl: string }>();
 
   useEffect(() => {
@@ -141,6 +143,32 @@ export default function App() {
       setDiscErr(err instanceof Error ? err.message : String(err));
     } finally {
       setDiscovering(false);
+    }
+  }
+
+  // Enter en el buscador: si es una ciudad/pueblo, el mapa va allí y busca; si es un local, sale en la lista.
+  async function searchName(e: React.FormEvent) {
+    e.preventDefault();
+    const q = query.trim();
+    if (!q || !googleEnabled) return;
+    setNameBusy(true);
+    setHits(undefined);
+    try {
+      const c = mapRef.current?.getCenter() ?? { lat: 41.3874, lng: 2.1686 };
+      const list = await searchByName(q, c.lat, c.lng, lang);
+      const first = list[0];
+      if (first?.area) {
+        setQuery("");
+        mapRef.current?.setView(first.lat, first.lng, 13);
+        void load(first.lat, first.lng, false);
+      } else {
+        setHits({ q, list: list.filter(h => !h.area) });
+        if (list[0]) mapRef.current?.setView(list[0].lat, list[0].lng, 15);
+      }
+    } catch (err) {
+      setDiscErr(err instanceof Error ? err.message : String(err));
+    } finally {
+      setNameBusy(false);
     }
   }
 
@@ -290,7 +318,9 @@ export default function App() {
       <div className="filters">
         <button className="chip on" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
         <button className="chip" disabled={loading} onClick={searchHere}>{t("searchHere")}</button>
-        <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} />
+        <form className="searchform" onSubmit={searchName}>
+  <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} />
+        </form>
         {([1, 2, 3] as SafetyLevel[]).map(l => (
           <button key={l} className={"chip" + (minLevel === l ? " on" : "")} onClick={() => setMinLevel(l)}>
             {t(l === 1 ? "filter.all" : l === 2 ? "filter.protocol" : "filter.gf100") + ` (${counts[l]})`}
@@ -304,6 +334,24 @@ export default function App() {
       </div>
       <main>
         <section className="list">
+          {nameBusy && <p className="muted"><GIcon /> {t("g.searching")}</p>}
+          {hits && (
+            <div className="cands">
+              <h3 className="cands-title"><GIcon /> {t("g.searchTitle", { q: hits.q })}</h3>
+              {hits.list.length === 0 && <p className="muted">{t("g.noHits")}</p>}
+              {hits.list.map(h => (
+                <div key={h.gid} className="card cand">
+                  <h3>{h.name}</h3>
+                  <span className="muted">{h.address}{h.rating != null && ` · ★ ${h.rating}${h.ratingCount != null ? ` (${h.ratingCount})` : ""}`}</span>
+                  <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 1, verified: false, notes: "", source: "user" }} />
+                  <div className="row" style={{ marginTop: 6 }}>
+                    {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}
+                    <button className="chip" onClick={() => openAdd({ name: h.name, sourceUrl: h.mapsUri ?? "" })}>{t("g.propose")}</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {discovering && <p className="muted"><GIcon /> {t("g.discovering")}</p>}
           {discErr && <p className="muted">{t("g.error", { detail: discErr })}</p>}
           {cands && cands.found.length > 0 && (
@@ -361,7 +409,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={cands?.found ?? []} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (

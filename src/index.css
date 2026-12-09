@@ -68,3 +68,6 @@ form button:disabled { opacity: .6; }
 
 section.map { position: relative; }
 .osm-credit { position: absolute; left: 6px; bottom: 6px; background: rgba(255,255,255,.85); font-size: 11px; padding: 1px 6px; border-radius: 4px; z-index: 5; }
+
+.searchform { flex: 1 1 180px; display: flex; }
+.searchform input { flex: 1; }

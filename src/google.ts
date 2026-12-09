@@ -230,3 +230,39 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
   discoverCache.set(ck, res);
   return res;
 }
+
+export interface SearchHit {
+  gid: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  mapsUri?: string;
+  rating?: number;
+  ratingCount?: number;
+  area: boolean; // ciudad, pueblo o barrio (no un local)
+}
+
+/** Búsqueda por nombre (local, ciudad, pueblo...). Una sola petición, sin reseñas (más barata). */
+export async function searchByName(text: string, lat: number, lng: number, lang: Lang): Promise<SearchHit[]> {
+  const d = await call<{ places?: (PlaceDetails & { id: string; formattedAddress?: string; primaryType?: string; types?: string[]; location?: { latitude: number; longitude: number } })[] }>(
+    `${BASE}/places:searchText`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        textQuery: text, languageCode: lang, pageSize: 10,
+        locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 50000 } },
+      }),
+    },
+    "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.primaryType,places.types",
+  );
+  return (d.places ?? []).filter(p => p.location).map(p => {
+    const kinds = [p.primaryType, ...(p.types ?? [])];
+    return {
+      gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "",
+      lat: p.location!.latitude, lng: p.location!.longitude, mapsUri: p.googleMapsUri,
+      rating: p.rating, ratingCount: p.userRatingCount,
+      area: kinds.some(k => k === "locality" || k === "sublocality" || k === "neighborhood" || k === "postal_town" || (k?.startsWith("administrative_area") ?? false)),
+    };
+  });
+}
