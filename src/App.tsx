@@ -236,6 +236,18 @@ export default function App() {
     }
   }
 
+  // Clic en un negocio cualquiera del mapa: sale su ficha con el botón de proponer
+  async function poiClick(placeId: string) {
+    try {
+      const hit = await placeById(placeId, crypto.randomUUID(), lang);
+      if (!hit) return;
+      setHits({ q: hit.name, list: [hit] });
+      setSelId("h" + hit.gid);
+    } catch (err) {
+      setDiscErr(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   // Enter en el buscador
   async function searchName(e: React.FormEvent) {
     e.preventDefault();
@@ -611,7 +623,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} onPoi={poiClick} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (

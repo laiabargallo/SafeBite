@@ -110,11 +110,12 @@ interface Props {
   selId?: string;
   onSelect: (id: string) => void;
   onPropose: (c: Candidate) => void;
+  onPoi: (placeId: string) => void;
   ctl: React.MutableRefObject<MapCtl | null>;
   onFail: () => void;
 }
 
-export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, onFail }: Props) {
+export default function GMap({ items, cands, selId, onSelect, onPropose, onPoi, ctl, onFail }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<google.maps.Map | null>(null);
   const info = useRef<google.maps.InfoWindow | null>(null);
@@ -127,6 +128,8 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
   itemsRef.current = items;
   const proposeRef = useRef(onPropose);
   proposeRef.current = onPropose;
+  const poiRef = useRef(onPoi);
+  poiRef.current = onPoi;
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
 
@@ -138,8 +141,8 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
       const { Map } = (await google.maps.importLibrary("maps")) as google.maps.MapsLibrary;
       await google.maps.importLibrary("marker");
       if (dead || !el.current) return;
-      const m = new Map(el.current, { center: { lat: 41.3874, lng: 2.1686 }, zoom: 13, streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false, gestureHandling: "greedy",
-        // Mapa más limpio: sin los negocios de Google, que competían con las chinchetas de SafeBite
+      const m = new Map(el.current, { center: { lat: 41.3874, lng: 2.1686 }, zoom: 13, streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: true, gestureHandling: "greedy",
+        // Mapa más limpio, con los negocios de Google en discreto
         styles: [
           { elementType: "geometry", stylers: [{ color: "#f7f1e6" }] },
           { elementType: "labels.text.fill", stylers: [{ color: "#8a7b6b" }] },
@@ -167,6 +170,11 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
         setView: (lat, lng, z) => { m.setCenter({ lat, lng }); m.setZoom(z); },
         setZoom: z => m.setZoom(z),
       };
+      // Clic en un negocio del mapa de Google: se abre su ficha para poder proponerlo
+      m.addListener("click", (ev: google.maps.MapMouseEvent | google.maps.IconMouseEvent) => {
+        const pid = (ev as google.maps.IconMouseEvent).placeId;
+        if (pid) { ev.stop(); poiRef.current(pid); }
+      });
       setReady(true);
     }).catch(() => fail());
     return () => { dead = true; window.removeEventListener("gm-auth-fail", fail); };
