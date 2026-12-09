@@ -57,10 +57,13 @@ export async function submitPlace(p: Pick<Restaurant, "name" | "city" | "address
 
 export async function signIn(email: string) {
   const c = await client();
-  const { error } = await c.auth.signInWithOtp({
+  const request = c.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: location.origin + location.pathname },
   });
+  // Si no hay respuesta en 25 s, mejor un error claro que dejar la pantalla colgada.
+  const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout (25 s)")), 25_000));
+  const { error } = await Promise.race([request, timeout]);
   if (error) throw new Error(error.message);
 }
 

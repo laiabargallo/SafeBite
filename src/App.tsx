@@ -10,6 +10,9 @@ import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
 
 type Status = { k: Key; v?: Vars };
 
+// Abre el cuadro como modal real: centrado, con fondo oscuro y por encima del mapa.
+const openModal = (el: HTMLDialogElement | null) => { if (el && !el.open) el.showModal(); };
+
 function FlyTo({ r }: { r?: Restaurant }) {
   const map = useMap();
   if (r) map.flyTo([r.lat, r.lng], 16, { duration: 0.6 });
@@ -55,6 +58,7 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginMsg, setLoginMsg] = useState<{ k: Key; v?: Vars }>();
+  const [sending, setSending] = useState(false);
 
   useEffect(() => {
     // ¿Hay una versión más nueva publicada? Se comprueba al abrir y al volver a la pestaña.
@@ -98,11 +102,15 @@ export default function App() {
   async function sendLink(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const email = String(new FormData(e.currentTarget).get("email"));
+    setSending(true);
+    setLoginMsg({ k: "login.sending" });
     try {
       await signIn(email);
       setLoginMsg({ k: "login.sent" });
     } catch (err) {
       setLoginMsg({ k: "login.error", v: { detail: err instanceof Error ? err.message : String(err) } });
+    } finally {
+      setSending(false);
     }
   }
 
@@ -287,7 +295,7 @@ export default function App() {
       </main>
 
       {exportText && (
-        <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setExportText(undefined)}>
+        <dialog ref={openModal} onClose={() => setExportText(undefined)}>
           <form onSubmit={e => { e.preventDefault(); setExportText(undefined); }}>
             <h3 style={{ margin: 0 }}>{t("export.title")}</h3>
             <textarea readOnly rows={10} value={exportText} onFocus={e => e.currentTarget.select()} />
@@ -297,7 +305,7 @@ export default function App() {
       )}
 
       {loginOpen && !user && (
-        <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setLoginOpen(false)}>
+        <dialog ref={openModal} onClose={() => setLoginOpen(false)}>
           <form onSubmit={sendLink}>
             <h3 style={{ margin: 0 }}>{t("login.title")}</h3>
             <p className="muted" style={{ margin: 0 }}>{t("login.text")}</p>
@@ -305,14 +313,14 @@ export default function App() {
             {loginMsg && <p className="muted" style={{ margin: 0 }}>{t(loginMsg.k, loginMsg.v)}</p>}
             <div className="row">
               <button type="button" className="secondary" onClick={() => setLoginOpen(false)}>{t("close")}</button>
-              <button className="primary">{t("login.send")}</button>
+              <button className="primary" disabled={sending}>{t(sending ? "login.sending" : "login.send")}</button>
             </div>
           </form>
         </dialog>
       )}
 
       {adding && (
-        <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setAdding(false)}>
+        <dialog ref={openModal} onClose={() => setAdding(false)}>
           <form onSubmit={addRestaurant}>
             <h3 style={{ margin: 0 }}>{t("form.title")}</h3>
             <input name="name" placeholder={t("form.name")} required />

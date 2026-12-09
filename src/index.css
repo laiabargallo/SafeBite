@@ -21,7 +21,7 @@ main { flex: 1; display: grid; grid-template-columns: 1fr; grid-template-rows: 5
 .badge { display: inline-block; color: #fff; border-radius: 6px; padding: 1px 8px; font-size: .75rem; margin-right: 6px; }
 .muted { color: #666; font-size: .85rem; }
 .disclaimer { font-size: .75rem; color: #8a5a00; background: #fff6df; padding: 6px 12px; }
-dialog { border: 0; border-radius: 12px; padding: 16px; max-width: 420px; width: 92vw; }
+dialog { border: 0; border-radius: 12px; padding: 16px; width: min(420px, 92vw); max-height: 90dvh; overflow-y: auto; }
 dialog::backdrop { background: #0006; }
 form { display: grid; gap: 8px; }
 form input, form select, form textarea { padding: 8px; border: 1px solid #bbb; border-radius: 8px; font: inherit; }
@@ -42,3 +42,6 @@ header h1 small { font-weight: 400; font-size: .75rem; opacity: .9; margin-left:
 .lang { border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: .85rem; background: #ffffff33; color: #fff; }
 .lang option { color: #1c1c1e; }
 header { flex-wrap: wrap; gap: 6px; }
+form input, form select, form textarea { width: 100%; min-width: 0; }
+form .row input { flex: 1; }
+form button:disabled { opacity: .6; }
