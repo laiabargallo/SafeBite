@@ -6,7 +6,7 @@ import { searchGlutenFree } from "./osm";
 import { Icon, Logo } from "./Icons";
 import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
-import { autocomplete, discoverGoogle, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
+import { autocomplete, discoverGoogle, fetchPhoto, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
 import Admin from "./Admin";
 import { adminList, cloudEnabled, fetchApproved, isAdmin, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
@@ -112,6 +112,7 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [googleOn, setGoogleOn] = useState(false);
   const [cands, setCands] = useState<{ checked: number; found: Candidate[] }>();
+  const [photos, setPhotos] = useState<Record<string, Photo | null>>({});
   const [signals, setSignals] = useState<Record<string, Signal>>({});
   const [discovering, setDiscovering] = useState(false);
   const [discErr, setDiscErr] = useState<string>();
@@ -332,6 +333,22 @@ export default function App() {
     [items, query, minLevel, onlyVerified],
   );
   const selected = items.find(r => r.id === selId);
+
+  // Fotos de Google para los sitios de la lista (de 3 en 3 y como mucho 40, para controlar el gasto)
+  useEffect(() => {
+    if (!googleEnabled) return;
+    const todo = filtered.filter(r => !(r.id in photos)).slice(0, 40);
+    if (!todo.length) return;
+    let dead = false;
+    (async () => {
+      for (let i = 0; i < todo.length && !dead; i += 3) {
+        const got = await Promise.all(todo.slice(i, i + 3).map(async r => [r.id, await fetchPhoto(r, lang)] as const));
+        if (!dead) setPhotos(p => ({ ...p, ...Object.fromEntries(got) }));
+      }
+    })();
+    return () => { dead = true; };
+  }, [filtered, lang]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   async function load(lat: number, lng: number, fly: boolean, radiusM?: number) {
     lastSearch.current = { lat, lng };
@@ -603,7 +620,7 @@ export default function App() {
                       {signals[r.id] && <span className="gsig"><Icon name="check" size={12} />{signals[r.id].hundred ? t("g.hundred") + " · " : ""}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
                     </div>
                   </div>
-                  <Thumb name={r.name} color={LEVEL_COLOR[r.level]} />
+                  <Thumb photo={photos[r.id] ?? undefined} name={r.name} color={LEVEL_COLOR[r.level]} />
                 </div>
                 {sel && (
                   <div className="card-more">

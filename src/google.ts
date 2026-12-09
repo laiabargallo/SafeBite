@@ -102,6 +102,20 @@ interface PlaceDetails {
   }[];
 }
 
+const photoCache = new Map<string, Photo | null>();
+/** Foto de un sitio de SafeBite. Solo se guarda el place_id (permitido); la foto se vuelve a pedir en cada sesión. */
+export async function fetchPhoto(r: Restaurant, lang: Lang): Promise<Photo | null> {
+  if (photoCache.has(r.id)) return photoCache.get(r.id) ?? null;
+  try {
+    const pid = await findPlaceId(r, lang);
+    if (!pid) { photoCache.set(r.id, null); return null; }
+    const d = await call<PlaceDetails>(`${BASE}/places/${encodeURIComponent(pid)}`, { method: "GET" }, "photos");
+    const ph = toPhoto(d) ?? null;
+    photoCache.set(r.id, ph);
+    return ph;
+  } catch { return null; }
+}
+
 /** Consulta a Google SOLO cuando alguien pulsa el botón (así se controla el gasto). */
 export async function fetchGoogleInfo(r: Restaurant, lang: Lang): Promise<GoogleInfo | null> {
   const key = `${r.id}:${lang}`;
