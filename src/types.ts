@@ -7,12 +7,6 @@ export type SafetyLevel = 1 | 2 | 3;
 // osm = OpenStreetMap · curated = comprobado por SafeBite · user = propuesto por un usuario
 export type Source = "osm" | "curated" | "user";
 
-export const SOURCE_LABEL: Record<Source, string> = {
-  osm: "OpenStreetMap (sin verificar)",
-  curated: "Comprobado por SafeBite",
-  user: "Propuesto por un usuario (sin verificar)",
-};
-
 export interface Restaurant {
   id: string;
   name: string;
@@ -28,8 +22,5 @@ export interface Restaurant {
   sourceUrl?: string; // enlace a la prueba (web, carta o Instagram del local)
 }
 
-export const LEVEL_INFO: Record<SafetyLevel, { label: string; color: string; desc: string }> = {
-  1: { label: "Opciones sin gluten", color: "#e0a100", desc: "Tiene platos sin gluten, sin garantía de contaminación cruzada." },
-  2: { label: "Con protocolo", color: "#2f8f5b", desc: "Utensilios y zona separados para pedidos sin gluten." },
-  3: { label: "100% sin gluten", color: "#1565c0", desc: "Toda la cocina está libre de gluten." },
-};
+// Los textos de cada nivel están en i18n.ts (level.N.label / level.N.desc)
+export const LEVEL_COLOR: Record<SafetyLevel, string> = { 1: "#e0a100", 2: "#2f8f5b", 3: "#1565c0" };

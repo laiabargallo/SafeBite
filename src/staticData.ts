@@ -43,7 +43,7 @@ function toRestaurant(r: Row): Restaurant {
     id: `osm-${TYPES[ref[0]]}-${ref.slice(1)}`,
     name: r[3],
     city: r[6],
-    address: r[7] || "Dirección no disponible",
+    address: r[7],
     lat: r[1],
     lng: r[2],
     cuisine: r[5],

@@ -1,5 +1,6 @@
 import type { Restaurant, SafetyLevel } from "./types";
 import { searchStatic } from "./staticData";
+import { t } from "./i18n";
 
 const ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
@@ -48,7 +49,7 @@ export function parseElements(elements: OsmElement[]): Restaurant[] {
       id: `osm-${el.type}-${el.id}`,
       name: t.name,
       city: t["addr:city"] ?? "",
-      address: street || "Dirección no disponible",
+      address: street,
       lat,
       lng,
       cuisine: (t.cuisine ?? t.amenity ?? "").replace(/[_;]/g, " "),
@@ -109,13 +110,13 @@ export async function searchGlutenFree(lat: number, lng: number, radiusM: number
       try {
         json = JSON.parse(text);
       } catch {
-        throw new Error(`${new URL(url).host}: respuesta no válida (servidor saturado o bloqueado)`);
+        throw new Error(t("err.invalid", { host: new URL(url).host }));
       }
-      if (!json.elements) throw new Error(`${new URL(url).host}: ${json.remark ?? "respuesta vacía"}`);
+      if (!json.elements) throw new Error(`${new URL(url).host}: ${json.remark ?? t("err.empty")}`);
       return parseElements(json.elements);
     } catch (e) {
       const host = new URL(url).host;
-      throw new Error(e instanceof DOMException && e.name === "AbortError" ? `${host}: sin respuesta en ${TIMEOUT_MS / 1000}s` : e instanceof Error && e.message.startsWith(host) ? e.message : `${host}: ${e instanceof Error ? e.message : String(e)}`);
+      throw new Error(e instanceof DOMException && e.name === "AbortError" ? t("err.timeout", { host, s: TIMEOUT_MS / 1000 }) : e instanceof Error && e.message.startsWith(host) ? e.message : `${host}: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       clearTimeout(timer);
     }
@@ -127,6 +128,6 @@ export async function searchGlutenFree(lat: number, lng: number, radiusM: number
     return result;
   } catch (e) {
     const errs = e instanceof AggregateError ? e.errors.map(x => "• " + (x as Error).message).join("\n") : String(e);
-    throw new Error(`Ningún servidor de OpenStreetMap respondió:\n${errs}\nPrueba de nuevo en un momento.`);
+    throw new Error(t("err.all", { errs }));
   }
 }

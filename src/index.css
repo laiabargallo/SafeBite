@@ -38,3 +38,7 @@ header h1 small { font-weight: 400; font-size: .75rem; opacity: .9; margin-left:
 .build { opacity: .5; }
 .update-banner { background: #1565c0; color: #fff; padding: 8px 12px; font-size: .85rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .update-banner button { background: #fff; color: #1565c0; border: 0; border-radius: 8px; padding: 4px 12px; font-weight: 600; }
+.head-right { display: flex; gap: 8px; align-items: center; }
+.lang { border: 0; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: .85rem; background: #ffffff33; color: #fff; }
+.lang option { color: #1c1c1e; }
+header { flex-wrap: wrap; gap: 6px; }

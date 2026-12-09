@@ -3,7 +3,10 @@ import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaf
 import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { searchGlutenFree } from "./osm";
-import { LEVEL_INFO, SOURCE_LABEL, type Restaurant, type SafetyLevel } from "./types";
+import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
+import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
+
+type Status = { k: Key; v?: Vars };
 
 function FlyTo({ r }: { r?: Restaurant }) {
   const map = useMap();
@@ -31,13 +34,14 @@ function GrabMap({ mapRef }: { mapRef: React.MutableRefObject<LeafletMap | null>
 }
 
 function Badge({ level }: { level: SafetyLevel }) {
-  return <span className="badge" style={{ background: LEVEL_INFO[level].color }}>{LEVEL_INFO[level].label}</span>;
+  return <span className="badge" style={{ background: LEVEL_COLOR[level] }}>{t(`level.${level}.label` as Key)}</span>;
 }
 
 export default function App() {
+  const lang = useLang();
   const [items, setItems] = useState<Restaurant[]>([]);
   const mapRef = useRef<LeafletMap | null>(null);
-  const [status, setStatus] = useState<string>("Pulsa «Cerca de mí» para empezar.");
+  const [status, setStatus] = useState<Status>({ k: "status.start" });
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [minLevel, setMinLevel] = useState<SafetyLevel>(3);
@@ -93,7 +97,7 @@ export default function App() {
       let found: Restaurant[] = [];
       let usedKm = 0;
       for (const km of [3, 10, 30]) {
-        setStatus(`Buscando restaurantes sin gluten en ${km} km…`);
+        setStatus({ k: "status.searching", v: { km } });
         found = await searchGlutenFree(lat, lng, km * 1000);
         usedKm = km;
         if (found.length > 0) break;
@@ -104,13 +108,13 @@ export default function App() {
         return [...mine, ...found.filter(r => !ids.has(r.id))];
       });
       if (found.length > 0) {
-        setStatus(`${found.length} sitios en ${usedKm} km (datos de OpenStreetMap).`);
+        setStatus({ k: "status.found", v: { n: found.length, km: usedKm } });
         if (usedKm > 3) mapRef.current?.setZoom(usedKm === 10 ? 12 : 10);
       } else {
-        setStatus("OpenStreetMap no tiene ningún local sin gluten marcado en 30 km. Es falta de datos, no un error: puedes proponer uno con «+ Proponer».");
+        setStatus({ k: "status.none" });
       }
     } catch (e) {
-      setStatus("Error al consultar OpenStreetMap: " + (e instanceof Error ? e.message : String(e)));
+      setStatus({ k: "status.error", v: { detail: e instanceof Error ? e.message : String(e) } });
     } finally {
       setLoading(false);
     }
@@ -118,25 +122,25 @@ export default function App() {
 
   async function copyList() {
     const rows = filtered.map(r => [
-      r.name, r.address, r.city, LEVEL_INFO[r.level].label, SOURCE_LABEL[r.source],
+      r.name, r.address, r.city, t(`level.${r.level}.label` as Key), t(`source.${r.source}` as Key),
       r.sourceUrl ?? "", `${r.lat.toFixed(5)},${r.lng.toFixed(5)}`,
     ].join("\t"));
-    const header = ["Nombre", "Dirección", "Ciudad", "Nivel", "Fuente", "Enlace", "Coordenadas"].join("\t");
+    const header = t("csv.header").split("|").join("\t");
     const text = [header, ...rows].join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      setStatus(`Copiados ${rows.length} locales. Pégalos en una hoja de cálculo o en un mensaje.`);
+      setStatus({ k: "status.copied", v: { n: rows.length } });
     } catch {
       setExportText(text); // el navegador no deja copiar: se muestra para copiar a mano
     }
   }
 
   function nearMe() {
-    if (!navigator.geolocation) return setStatus("Tu navegador no permite geolocalización.");
-    setStatus("Obteniendo tu ubicación…");
+    if (!navigator.geolocation) return setStatus({ k: "status.noGeo" });
+    setStatus({ k: "status.locating" });
     navigator.geolocation.getCurrentPosition(
       pos => load(pos.coords.latitude, pos.coords.longitude, true),
-      () => setStatus("No pude obtener tu ubicación. Mueve el mapa y usa «Buscar en esta zona»."),
+      () => setStatus({ k: "status.geoFail" }),
       { enableHighAccuracy: false, timeout: 10000 },
     );
   }
@@ -172,36 +176,41 @@ export default function App() {
     <>
       {newVersion && (
         <div className="update-banner">
-          Hay una versión nueva de SafeBite.
-          <button onClick={() => { const u = new URL(location.href); u.searchParams.set("v", String(Date.now())); location.replace(u.toString()); }}>Actualizar</button>
+          {t("update.text")}
+          <button onClick={() => { const u = new URL(location.href); u.searchParams.set("v", String(Date.now())); location.replace(u.toString()); }}>{t("update.btn")}</button>
         </div>
       )}
       <header>
-        <h1>🌾 SafeBite <small>Restaurantes sin gluten</small></h1>
-        <button className="add-btn" onClick={() => setAdding(true)}>+ Proponer</button>
+        <h1>🌾 SafeBite <small>{t("app.subtitle")}</small></h1>
+        <div className="head-right">
+          <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
+            {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
+          </select>
+          <button className="add-btn" onClick={() => setAdding(true)}>{t("add")}</button>
+        </div>
       </header>
-      <div className="disclaimer">Información orientativa. Confirma siempre con el restaurante antes de comer.</div>
+      <div className="disclaimer">{t("disclaimer")}</div>
       <div className="filters">
-        <button className="chip on" disabled={loading} onClick={nearMe}>📍 Cerca de mí</button>
-        <button className="chip" disabled={loading} onClick={searchHere}>🔍 Buscar en esta zona</button>
-        <input type="search" placeholder="Buscar nombre, cocina, ciudad…" value={query} onChange={e => setQuery(e.target.value)} />
+        <button className="chip on" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
+        <button className="chip" disabled={loading} onClick={searchHere}>{t("searchHere")}</button>
+        <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} />
         {([1, 2, 3] as SafetyLevel[]).map(l => (
           <button key={l} className={"chip" + (minLevel === l ? " on" : "")} onClick={() => setMinLevel(l)}>
-            {(l === 1 ? "Todos" : l === 2 ? "Protocolo+" : "100% sin gluten") + ` (${counts[l]})`}
+            {t(l === 1 ? "filter.all" : l === 2 ? "filter.protocol" : "filter.gf100") + ` (${counts[l]})`}
           </button>
         ))}
-        <button className="chip" disabled={filtered.length === 0} onClick={copyList}>📋 Copiar lista ({filtered.length})</button>
-        <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}>✔ Verificados</button>
+        <button className="chip" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
+        <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}>{t("verified")}</button>
       </div>
-      <div className="status">{status}<span className="build"> · v{__BUILD__}</span></div>
+      <div className="status">{t(status.k, status.v)}<span className="build"> · v{__BUILD__}</span></div>
       <main>
         <section className="list">
-          {filtered.length === 0 && items.length > 0 && <p className="muted">Sin resultados con estos filtros.</p>}
+          {filtered.length === 0 && items.length > 0 && <p className="muted">{t("list.noResults")}</p>}
           {items.length === 0 && (
             <div className="empty">
-              <p><b>Encuentra restaurantes sin gluten cerca de ti.</b></p>
-              <p className="muted">Usa tu ubicación o mueve el mapa a otra ciudad y pulsa «Buscar en esta zona».</p>
-              <button className="primary-btn" disabled={loading} onClick={nearMe}>📍 Cerca de mí</button>
+              <p><b>{t("empty.title")}</b></p>
+              <p className="muted">{t("empty.text")}</p>
+              <button className="primary-btn" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
             </div>
           )}
           {filtered.map(r => (
@@ -211,8 +220,8 @@ export default function App() {
               <span className="muted">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</span>
               {r.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{r.notes}</p>}
               <p className="muted" style={{ margin: "6px 0 0", fontSize: ".75rem" }}>
-                Fuente: {SOURCE_LABEL[r.source]}
-                {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>ver prueba</a></>}
+                {t("card.source", { s: t(`source.${r.source}` as Key) })}
+                {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("card.proof")}</a></>}
               </p>
             </div>
           ))}
@@ -224,9 +233,9 @@ export default function App() {
             <FlyTo r={selected} />
             {filtered.map(r => (
               <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={r.id === selId ? 12 : 9}
-                pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_INFO[r.level].color, fillOpacity: 1 }}
+                pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_COLOR[r.level], fillOpacity: 1 }}
                 eventHandlers={{ click: () => setSelId(r.id) }}>
-                <Popup><b>{r.name}</b><br />{LEVEL_INFO[r.level].desc}<br />{r.address}<br /><small>{SOURCE_LABEL[r.source]}</small></Popup>
+                <Popup><b>{r.name}</b><br />{t(`level.${r.level}.desc` as Key)}<br />{r.address || t("noAddress")}<br /><small>{t(`source.${r.source}` as Key)}</small></Popup>
               </CircleMarker>
             ))}
           </MapContainer>
@@ -236,9 +245,9 @@ export default function App() {
       {exportText && (
         <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setExportText(undefined)}>
           <form onSubmit={e => { e.preventDefault(); setExportText(undefined); }}>
-            <h3 style={{ margin: 0 }}>Copia la lista</h3>
+            <h3 style={{ margin: 0 }}>{t("export.title")}</h3>
             <textarea readOnly rows={10} value={exportText} onFocus={e => e.currentTarget.select()} />
-            <div className="row"><button className="primary">Cerrar</button></div>
+            <div className="row"><button className="primary">{t("close")}</button></div>
           </form>
         </dialog>
       )}
@@ -246,23 +255,23 @@ export default function App() {
       {adding && (
         <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setAdding(false)}>
           <form onSubmit={addRestaurant}>
-            <h3 style={{ margin: 0 }}>Proponer restaurante</h3>
-            <input name="name" placeholder="Nombre" required />
-            <input name="city" placeholder="Ciudad" required />
-            <input name="address" placeholder="Dirección" required />
-            <input name="cuisine" placeholder="Tipo de cocina" required />
+            <h3 style={{ margin: 0 }}>{t("form.title")}</h3>
+            <input name="name" placeholder={t("form.name")} required />
+            <input name="city" placeholder={t("form.city")} required />
+            <input name="address" placeholder={t("form.address")} required />
+            <input name="cuisine" placeholder={t("form.cuisine")} required />
             <div className="row">
-              <input name="lat" type="number" step="any" placeholder="Latitud" required defaultValue="41.3874" />
-              <input name="lng" type="number" step="any" placeholder="Longitud" required defaultValue="2.1686" />
+              <input name="lat" type="number" step="any" placeholder={t("form.lat")} required defaultValue="41.3874" />
+              <input name="lng" type="number" step="any" placeholder={t("form.lng")} required defaultValue="2.1686" />
             </div>
             <select name="level" defaultValue="1">
-              {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{LEVEL_INFO[l].label}</option>)}
+              {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{t(`level.${l}.label` as Key)}</option>)}
             </select>
-            <input name="sourceUrl" type="url" placeholder="Enlace a la prueba (web, carta o Instagram del local)" />
-            <textarea name="notes" placeholder="¿Qué te consta? (cocina separada, freidora, etc.)" rows={3} />
+            <input name="sourceUrl" type="url" placeholder={t("form.proof")} />
+            <textarea name="notes" placeholder={t("form.notes")} rows={3} />
             <div className="row">
-              <button type="button" className="secondary" onClick={() => setAdding(false)}>Cancelar</button>
-              <button className="primary">Añadir</button>
+              <button type="button" className="secondary" onClick={() => setAdding(false)}>{t("form.cancel")}</button>
+              <button className="primary">{t("form.submit")}</button>
             </div>
           </form>
         </dialog>
