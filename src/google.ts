@@ -135,13 +135,6 @@ export interface Candidate extends Signal {
   reviews: GoogleReview[];
 }
 
-const QUERY: Record<Lang, string> = {
-  es: "restaurante sin gluten celíacos",
-  ca: "restaurant sense gluten celíacs",
-  en: "gluten free restaurant coeliac",
-  fr: "restaurant sans gluten cœliaque",
-};
-
 // Frases que indican que TODO el local es sin gluten (varios idiomas).
 const HUNDRED_RE = /100\s?%|cien por cien|toda la (carta|comida|cocina)|todo (el (men[uú]|producto|local|obrador)|es|lo que) .{0,20}sin gluten|todos los platos|carta (sin gluten|libre)|certificad|sin contaminaci|tot (és|el men[uú]|el producte)|toute la carte|tout est|everything is gluten|entire (menu|kitchen)|dedicated gluten|all (the )?(menu|food|dishes)/i;
 const SHOP_TYPES = ["bakery", "grocery_store", "store", "food_store", "supermarket", "market", "meal_takeaway", "confectionery", "dessert_shop"];
