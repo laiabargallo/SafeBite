@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { SKUS } from "../../../src/costs.ts";
 import { DISCOVER_QUERIES, handle, plan, type Deps } from "./handler.ts";
 
 const KEY = "SERVER-KEY-NOT-REAL-0001";
@@ -201,5 +203,14 @@ describe("handle: límites de ritmo y de consumo", () => {
     const m = mk({ consume: vi.fn().mockRejectedValue(new Error("db down")) });
     await expect(handle(post(disc), m.deps)).rejects.toThrow();
     expect(m.calls).toHaveLength(0);
+  });
+});
+
+describe("coherencia con el estimador de costes", () => {
+  it("todos los SKU que puede emitir la función tienen precio en src/costs.ts", () => {
+    const src = readFileSync(new URL("./handler.ts", import.meta.url), "utf8");
+    const used = [...src.matchAll(/sku: "([a-z_]+)"/g)].map(m => m[1]);
+    expect(used.length).toBeGreaterThanOrEqual(7);
+    for (const s of used) expect(SKUS[s], s).toBeDefined();
   });
 });
