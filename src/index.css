@@ -34,3 +34,5 @@ header h1 small { font-weight: 400; font-size: .75rem; opacity: .9; margin-left:
 .empty { text-align: center; padding: 18px 8px; }
 .primary-btn { background: var(--brand); color: #fff; border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 600; }
 .primary-btn:disabled { opacity: .6; }
+.status { white-space: pre-line; }
+.build { opacity: .5; }

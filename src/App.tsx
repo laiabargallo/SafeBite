@@ -77,7 +77,7 @@ export default function App() {
       if (fly) mapRef.current?.setView([lat, lng], 14);
       let found: Restaurant[] = [];
       let usedKm = 0;
-      for (const km of [3, 10, 30]) {
+      for (const km of [1, 3, 10, 30]) {
         setStatus(`Buscando restaurantes sin gluten en ${km} km…`);
         found = await searchGlutenFree(lat, lng, km * 1000);
         usedKm = km;
@@ -91,6 +91,7 @@ export default function App() {
       if (found.length > 0) {
         setStatus(`${found.length} sitios en ${usedKm} km (datos de OpenStreetMap).`);
         if (usedKm > 3) mapRef.current?.setZoom(usedKm === 10 ? 12 : 10);
+        else if (usedKm === 1) mapRef.current?.setZoom(15);
       } else {
         setStatus("OpenStreetMap no tiene ningún local sin gluten marcado en 30 km. Es falta de datos, no un error: puedes proponer uno con «+ Proponer».");
       }
@@ -156,7 +157,7 @@ export default function App() {
         ))}
         <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}>✔ Verificados</button>
       </div>
-      <div className="status">{status}</div>
+      <div className="status">{status}<span className="build"> · v{__BUILD__}</span></div>
       <main>
         <section className="list">
           {filtered.length === 0 && items.length > 0 && <p className="muted">Sin resultados con estos filtros.</p>}

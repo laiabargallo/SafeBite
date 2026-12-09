@@ -110,7 +110,7 @@ export async function searchGlutenFree(lat: number, lng: number, radiusM: number
     writeCache(key, result);
     return result;
   } catch (e) {
-    const errs = e instanceof AggregateError ? e.errors.map(x => (x as Error).message).join(" | ") : String(e);
-    throw new Error(`Ningún servidor de OpenStreetMap respondió (${errs}). Prueba de nuevo en un momento.`);
+    const errs = e instanceof AggregateError ? e.errors.map(x => "• " + (x as Error).message).join("\n") : String(e);
+    throw new Error(`Ningún servidor de OpenStreetMap respondió:\n${errs}\nPrueba de nuevo en un momento.`);
   }
 }
