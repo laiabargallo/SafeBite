@@ -66,6 +66,15 @@ const es = {
   "err.invalid": "{host}: respuesta no válida (servidor saturado o bloqueado)",
   "err.empty": "respuesta vacía",
   "err.all": "Ningún servidor de OpenStreetMap respondió:\n{errs}\nPrueba de nuevo en un momento.",
+  "login.title": "Entra para proponer locales",
+  "login.text": "Te enviamos un enlace a tu email. Sin contraseñas.",
+  "login.email": "Tu email",
+  "login.send": "Enviar enlace",
+  "login.sent": "Revisa tu correo y abre el enlace.",
+  "login.error": "No se pudo enviar el enlace: {detail}",
+  "login.signout": "salir",
+  "submit.thanks": "¡Gracias! Revisaremos el local antes de publicarlo.",
+  "submit.error": "No se pudo enviar: {detail}",
 };
 export type Key = keyof typeof es;
 
@@ -127,6 +136,15 @@ const ca: Record<Key, string> = {
   "err.invalid": "{host}: resposta no vàlida (servidor saturat o bloquejat)",
   "err.empty": "resposta buida",
   "err.all": "Cap servidor d'OpenStreetMap ha respost:\n{errs}\nTorna-ho a provar d'aquí una estona.",
+  "login.title": "Entra per proposar locals",
+  "login.text": "T'enviem un enllaç al teu correu. Sense contrasenyes.",
+  "login.email": "El teu correu",
+  "login.send": "Enviar enllaç",
+  "login.sent": "Revisa el teu correu i obre l'enllaç.",
+  "login.error": "No s'ha pogut enviar l'enllaç: {detail}",
+  "login.signout": "sortir",
+  "submit.thanks": "Gràcies! Revisarem el local abans de publicar-lo.",
+  "submit.error": "No s'ha pogut enviar: {detail}",
 };
 
 const en: Record<Key, string> = {
@@ -187,6 +205,15 @@ const en: Record<Key, string> = {
   "err.invalid": "{host}: invalid response (server overloaded or blocked)",
   "err.empty": "empty response",
   "err.all": "No OpenStreetMap server responded:\n{errs}\nPlease try again in a moment.",
+  "login.title": "Sign in to suggest places",
+  "login.text": "We'll email you a sign-in link. No passwords.",
+  "login.email": "Your email",
+  "login.send": "Send link",
+  "login.sent": "Check your email and open the link.",
+  "login.error": "Couldn't send the link: {detail}",
+  "login.signout": "sign out",
+  "submit.thanks": "Thanks! We'll review the place before publishing it.",
+  "submit.error": "Couldn't submit: {detail}",
 };
 
 const fr: Record<Key, string> = {
@@ -247,6 +274,15 @@ const fr: Record<Key, string> = {
   "err.invalid": "{host} : réponse invalide (serveur saturé ou bloqué)",
   "err.empty": "réponse vide",
   "err.all": "Aucun serveur OpenStreetMap n'a répondu :\n{errs}\nRéessayez dans un instant.",
+  "login.title": "Connectez-vous pour proposer des adresses",
+  "login.text": "Nous vous envoyons un lien par e-mail. Sans mot de passe.",
+  "login.email": "Votre e-mail",
+  "login.send": "Envoyer le lien",
+  "login.sent": "Vérifiez votre e-mail et ouvrez le lien.",
+  "login.error": "Impossible d'envoyer le lien : {detail}",
+  "login.signout": "se déconnecter",
+  "submit.thanks": "Merci ! Nous vérifierons l'adresse avant de la publier.",
+  "submit.error": "Envoi impossible : {detail}",
 };
 
 const DICT: Record<Lang, Record<Key, string>> = { es, ca, en, fr };

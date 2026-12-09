@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
 import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
+import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
+import { cloudEnabled, fetchApproved, signIn, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
 import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
 
@@ -50,6 +52,9 @@ export default function App() {
   const [adding, setAdding] = useState(false);
   const [exportText, setExportText] = useState<string>();
   const [newVersion, setNewVersion] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginMsg, setLoginMsg] = useState<{ k: Key; v?: Vars }>();
 
   useEffect(() => {
     // ¿Hay una versión más nueva publicada? Se comprueba al abrir y al volver a la pestaña.
@@ -74,6 +79,32 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    // Cuentas y base de datos (solo si están activadas en src/config.ts)
+    if (!cloudEnabled) return;
+    fetchApproved()
+      .then(list => setItems(prev => [...list, ...prev.filter(r => !r.id.startsWith("cloud-"))]))
+      .catch(() => {});
+    let stop = () => {};
+    watchUser(u => { setUser(u); if (u) setLoginOpen(false); }).then(s => { stop = s; }).catch(() => {});
+    return () => stop();
+  }, []);
+
+  function openAdd() {
+    if (cloudEnabled && !user) { setLoginMsg(undefined); setLoginOpen(true); } else setAdding(true);
+  }
+
+  async function sendLink(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const email = String(new FormData(e.currentTarget).get("email"));
+    try {
+      await signIn(email);
+      setLoginMsg({ k: "login.sent" });
+    } catch (err) {
+      setLoginMsg({ k: "login.error", v: { detail: err instanceof Error ? err.message : String(err) } });
+    }
+  }
 
   const counts = useMemo(() => ({
     1: items.length,
@@ -150,7 +181,7 @@ export default function App() {
     if (c) load(c.lat, c.lng, false);
   }
 
-  function addRestaurant(e: React.FormEvent<HTMLFormElement>) {
+  async function addRestaurant(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const r: Restaurant = {
@@ -167,6 +198,17 @@ export default function App() {
       source: "user",
       sourceUrl: String(f.get("sourceUrl") || "") || undefined,
     };
+    if (cloudEnabled) {
+      // Con cuentas activadas: se envía como pendiente y no sale en el mapa hasta que se apruebe.
+      try {
+        await submitPlace(r);
+        setAdding(false);
+        setStatus({ k: "submit.thanks" });
+      } catch (err) {
+        setStatus({ k: "submit.error", v: { detail: err instanceof Error ? err.message : String(err) } });
+      }
+      return;
+    }
     setItems(prev => [r, ...prev]);
     setAdding(false);
     setSelId(r.id);
@@ -186,7 +228,7 @@ export default function App() {
           <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
             {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
           </select>
-          <button className="add-btn" onClick={() => setAdding(true)}>{t("add")}</button>
+          <button className="add-btn" onClick={openAdd}>{t("add")}</button>
         </div>
       </header>
       <div className="disclaimer">{t("disclaimer")}</div>
@@ -202,7 +244,9 @@ export default function App() {
         <button className="chip" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
         <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}>{t("verified")}</button>
       </div>
-      <div className="status">{t(status.k, status.v)}<span className="build"> · v{__BUILD__}</span></div>
+      <div className="status">{t(status.k, status.v)}<span className="build"> · v{__BUILD__}</span>
+        {user && <> · {user.email} · <a href="#" onClick={e => { e.preventDefault(); signOut(); }}>{t("login.signout")}</a></>}
+      </div>
       <main>
         <section className="list">
           {filtered.length === 0 && items.length > 0 && <p className="muted">{t("list.noResults")}</p>}
@@ -252,6 +296,21 @@ export default function App() {
         </dialog>
       )}
 
+      {loginOpen && !user && (
+        <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setLoginOpen(false)}>
+          <form onSubmit={sendLink}>
+            <h3 style={{ margin: 0 }}>{t("login.title")}</h3>
+            <p className="muted" style={{ margin: 0 }}>{t("login.text")}</p>
+            <input name="email" type="email" placeholder={t("login.email")} required autoFocus />
+            {loginMsg && <p className="muted" style={{ margin: 0 }}>{t(loginMsg.k, loginMsg.v)}</p>}
+            <div className="row">
+              <button type="button" className="secondary" onClick={() => setLoginOpen(false)}>{t("close")}</button>
+              <button className="primary">{t("login.send")}</button>
+            </div>
+          </form>
+        </dialog>
+      )}
+
       {adding && (
         <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setAdding(false)}>
           <form onSubmit={addRestaurant}>
@@ -261,8 +320,8 @@ export default function App() {
             <input name="address" placeholder={t("form.address")} required />
             <input name="cuisine" placeholder={t("form.cuisine")} required />
             <div className="row">
-              <input name="lat" type="number" step="any" placeholder={t("form.lat")} required defaultValue="41.3874" />
-              <input name="lng" type="number" step="any" placeholder={t("form.lng")} required defaultValue="2.1686" />
+              <input name="lat" type="number" step="any" placeholder={t("form.lat")} required defaultValue={mapRef.current?.getCenter().lat.toFixed(5) ?? "41.3874"} />
+              <input name="lng" type="number" step="any" placeholder={t("form.lng")} required defaultValue={mapRef.current?.getCenter().lng.toFixed(5) ?? "2.1686"} />
             </div>
             <select name="level" defaultValue="1">
               {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{t(`level.${l}.label` as Key)}</option>)}
