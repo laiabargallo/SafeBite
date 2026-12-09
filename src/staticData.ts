@@ -5,6 +5,8 @@ interface IndexFile {
   generated: string;
   tile: number;
   total: number;
+  complete?: boolean;
+  regions?: [number, number, number, number][]; // zonas descargadas [sur, oeste, norte, este]
   tiles: Record<string, number>;
 }
 type Row = [string, number, number, string, number, string, string, string, string];
@@ -58,6 +60,9 @@ export async function searchStatic(lat: number, lng: number, radiusM: number): P
   indexPromise ??= getJson<IndexFile>("./data/gf/index.json");
   const index = await indexPromise;
   if (!index || !index.tiles) return null; // sin datos (o formato antiguo): consulta en vivo
+
+  // Fuera de las zonas descargadas no hay datos propios: consulta en vivo.
+  if (index.regions && !index.regions.some(([s, w, n, e]) => lat >= s && lat <= n && lng >= w && lng <= e)) return null;
 
   const dLat = radiusM / 111320;
   const dLng = radiusM / (111320 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));

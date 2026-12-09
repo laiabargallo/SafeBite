@@ -25,7 +25,7 @@ jobs:
         run: echo "w=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
       - name: Datos de OpenStreetMap (caché semanal)
         id: osmcache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: public/data/gf
           # una ejecución manual siempre vuelve a descargar
@@ -35,9 +35,21 @@ jobs:
         if: steps.osmcache.outputs.cache-hit != 'true'
         continue-on-error: true
         run: node scripts/fetch-osm.mjs
-      - name: Si falló la descarga, no guardar nada a medias
+      - name: Si falló la descarga, no dejar nada a medias
         if: steps.fetch.outcome == 'failure'
         run: rm -rf public/data
+      - name: ¿Descarga completa?
+        id: complete
+        run: |
+          if [ -f public/data/gf/index.json ] && [ "$(jq -r '.complete' public/data/gf/index.json)" = "true" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Guardar la caché (solo si está completa)
+        if: steps.complete.outputs.ok == 'true' && steps.osmcache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: public/data/gf
+          key: ${{ steps.osmcache.outputs.cache-primary-key }}
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

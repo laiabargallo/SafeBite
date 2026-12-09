@@ -1,12 +1,15 @@
 // Descarga de OpenStreetMap los locales con diet:gluten_free (yes|only) de todo el mundo
 // y los guarda en cuadrículas de 5° en public/data/gf/<lat>_<lng>.json (+ index.json).
-// Se ejecuta en el despliegue. Todo o nada: si falla una región, no se publica nada a medias.
+// Se ejecuta en el despliegue. index.json indica qué regiones se descargaron (regions) y si todas (complete).
 import { mkdir, writeFile, rm, rename } from "node:fs/promises";
 
 // Todo el mundo en rectángulos grandes (consulta barata: etiqueta exacta + bbox).
 // Se solapan un poco; los duplicados se eliminan por referencia de OSM.
 const REGIONS = {
-  "Europa oeste": [34, -25, 72, 15],
+  "Iberia y sur de Francia": [34, -25, 46, 5],
+  "Reino Unido, Irlanda y noroeste de Francia": [46, -25, 60, 5],
+  "Italia, Alemania y centro de Europa": [34, 5, 60, 15],
+  "Escandinavia": [58, -25, 72, 15],
   "Europa este y Oriente Medio": [12, 15, 72, 60],
   "África": [-36, -20, 34, 52],
   "Asia y Oceanía": [-50, 60, 60, 180],
@@ -81,10 +84,11 @@ await mkdir(TMP, { recursive: true });
 const generated = new Date().toISOString();
 const rowsByRef = new Map();
 let failed = 0;
+const covered = [];
 
 for (const [name, bbox] of Object.entries(REGIONS)) {
   let ok = false;
-  for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
+  for (let attempt = 1; attempt <= 4 && !ok; attempt++) {
     try {
       console.log(`[${name}] consultando (intento ${attempt})…`);
       const elements = await overpass(query(bbox));
@@ -95,20 +99,22 @@ for (const [name, bbox] of Object.entries(REGIONS)) {
       }
       console.log(`[${name}] ${n} locales nuevos`);
       ok = true;
+      covered.push(bbox);
     } catch (e) {
       console.error(`[${name}] intento ${attempt} FALLÓ: ${e.message.replace(/\s+/g, " ").slice(0, 400)}`);
-      await sleep(30_000);
+      await sleep(45_000 * attempt);
     }
   }
   if (!ok) failed++;
   await sleep(10_000); // cortesía con el servidor público
 }
 
-if (failed > 0) {
+if (covered.length === 0) {
   await rm(TMP, { recursive: true, force: true });
-  console.error(`${failed} región(es) sin descargar: no se publica nada a medias.`);
+  console.error("Ninguna región descargada: no se publica nada.");
   process.exit(1);
 }
+if (failed > 0) console.error(`${failed} región(es) sin descargar: la app usará la consulta en vivo en esas zonas.`);
 
 const tiles = new Map();
 for (const row of rowsByRef.values()) {
@@ -121,7 +127,7 @@ for (const [key, rows] of tiles) {
   await writeFile(`${TMP}/${key}.json`, JSON.stringify({ t: generated, d: rows }));
   counts[key] = rows.length;
 }
-await writeFile(`${TMP}/index.json`, JSON.stringify({ generated, tile: TILE, total: rowsByRef.size, tiles: counts }));
+await writeFile(`${TMP}/index.json`, JSON.stringify({ generated, tile: TILE, total: rowsByRef.size, complete: failed === 0, regions: covered, tiles: counts }));
 await rm(OUT, { recursive: true, force: true });
 await mkdir("public/data", { recursive: true });
 await rename(TMP, OUT);
