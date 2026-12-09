@@ -3,7 +3,7 @@ import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaf
 import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { searchGlutenFree } from "./osm";
-import { LEVEL_INFO, type Restaurant, type SafetyLevel } from "./types";
+import { LEVEL_INFO, SOURCE_LABEL, type Restaurant, type SafetyLevel } from "./types";
 
 function FlyTo({ r }: { r?: Restaurant }) {
   const map = useMap();
@@ -40,10 +40,27 @@ export default function App() {
   const [status, setStatus] = useState<string>("Pulsa «Cerca de mí» para empezar.");
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
-  const [minLevel, setMinLevel] = useState<SafetyLevel>(1);
+  const [minLevel, setMinLevel] = useState<SafetyLevel>(3);
   const [onlyVerified, setOnlyVerified] = useState(false);
   const [selId, setSelId] = useState<string>();
   const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    // Locales comprobados por SafeBite: se editan en public/locales.json
+    fetch("./locales.json")
+      .then(r => (r.ok ? r.json() : []))
+      .then((list: Omit<Restaurant, "id" | "source" | "verified">[]) => {
+        const curated: Restaurant[] = list.map((x, i) => ({ ...x, id: `cur-${i}`, source: "curated", verified: true }));
+        setItems(prev => [...curated, ...prev.filter(r => !r.id.startsWith("cur-"))]);
+      })
+      .catch(() => {});
+  }, []);
+
+  const counts = useMemo(() => ({
+    1: items.length,
+    2: items.filter(r => r.level >= 2).length,
+    3: items.filter(r => r.level >= 3).length,
+  }), [items]);
 
   const filtered = useMemo(
     () => items.filter(r =>
@@ -113,6 +130,8 @@ export default function App() {
       level: Number(f.get("level")) as SafetyLevel,
       verified: false, // las propuestas nuevas nunca nacen verificadas
       notes: String(f.get("notes")),
+      source: "user",
+      sourceUrl: String(f.get("sourceUrl") || "") || undefined,
     };
     setItems(prev => [r, ...prev]);
     setAdding(false);
@@ -132,7 +151,7 @@ export default function App() {
         <input type="search" placeholder="Buscar nombre, cocina, ciudad…" value={query} onChange={e => setQuery(e.target.value)} />
         {([1, 2, 3] as SafetyLevel[]).map(l => (
           <button key={l} className={"chip" + (minLevel === l ? " on" : "")} onClick={() => setMinLevel(l)}>
-            {l === 1 ? "Todos" : l === 2 ? "Protocolo+" : "100% sin gluten"}
+            {(l === 1 ? "Todos" : l === 2 ? "Protocolo+" : "100% sin gluten") + ` (${counts[l]})`}
           </button>
         ))}
         <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}>✔ Verificados</button>
@@ -153,7 +172,11 @@ export default function App() {
               <h3>{r.name} {r.verified && "✔"}</h3>
               <Badge level={r.level} />
               <span className="muted">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</span>
-              <p className="muted" style={{ margin: "6px 0 0" }}>{r.notes}</p>
+              {r.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{r.notes}</p>}
+              <p className="muted" style={{ margin: "6px 0 0", fontSize: ".75rem" }}>
+                Fuente: {SOURCE_LABEL[r.source]}
+                {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>ver prueba</a></>}
+              </p>
             </div>
           ))}
         </section>
@@ -166,7 +189,7 @@ export default function App() {
               <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={r.id === selId ? 12 : 9}
                 pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_INFO[r.level].color, fillOpacity: 1 }}
                 eventHandlers={{ click: () => setSelId(r.id) }}>
-                <Popup><b>{r.name}</b><br />{LEVEL_INFO[r.level].desc}<br />{r.address}</Popup>
+                <Popup><b>{r.name}</b><br />{LEVEL_INFO[r.level].desc}<br />{r.address}<br /><small>{SOURCE_LABEL[r.source]}</small></Popup>
               </CircleMarker>
             ))}
           </MapContainer>
@@ -188,6 +211,7 @@ export default function App() {
             <select name="level" defaultValue="1">
               {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{LEVEL_INFO[l].label}</option>)}
             </select>
+            <input name="sourceUrl" type="url" placeholder="Enlace a la prueba (web, carta o Instagram del local)" />
             <textarea name="notes" placeholder="¿Qué te consta? (cocina separada, freidora, etc.)" rows={3} />
             <div className="row">
               <button type="button" className="secondary" onClick={() => setAdding(false)}>Cancelar</button>

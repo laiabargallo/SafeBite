@@ -42,7 +42,9 @@ export function parseElements(elements: OsmElement[]): Restaurant[] {
       cuisine: (t.cuisine ?? t.amenity ?? "").replace(/[_;]/g, " "),
       level,
       verified: false,
-      notes: t["diet:gluten_free:note"] ?? t.description ?? "Dato de OpenStreetMap, sin verificar por SafeBite.",
+      notes: t["diet:gluten_free:note"] ?? t.description ?? "",
+      source: "osm",
+      sourceUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
     });
   }
   return out;
