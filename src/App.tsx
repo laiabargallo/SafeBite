@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
-import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
+import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
 import { discoverGoogle, googleEnabled, type Candidate, type Signal } from "./google";
 import { cloudEnabled, fetchApproved, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
@@ -22,9 +22,14 @@ function FlyTo({ r }: { r?: Restaurant }) {
   return null;
 }
 
-function GrabMap({ mapRef }: { mapRef: React.MutableRefObject<LeafletMap | null> }) {
+function GrabMap({ mapRef }: { mapRef: React.MutableRefObject<MapCtl | null> }) {
   const map = useMap();
-  mapRef.current = map;
+  mapRef.current = {
+    getCenter: () => map.getCenter(),
+    getRadiusM: () => { const b = map.getBounds(); return Math.min(Math.max(b.getNorthEast().distanceTo(b.getCenter()), 5000), 50000); },
+    setView: (lat, lng, z) => { map.setView([lat, lng], z); },
+    setZoom: z => { map.setZoom(z); },
+  };
   useEffect(() => {
     // Leaflet no se entera solo de cambios de tamaño del contenedor: recalcula.
     const el = map.getContainer();
@@ -48,7 +53,9 @@ function Badge({ level }: { level: SafetyLevel }) {
 export default function App() {
   const lang = useLang();
   const [items, setItems] = useState<Restaurant[]>([]);
-  const mapRef = useRef<LeafletMap | null>(null);
+  const mapRef = useRef<MapCtl | null>(null);
+  const [gmFailed, setGmFailed] = useState(false);
+  const useGoogleMap = googleEnabled && !gmFailed;
   const [status, setStatus] = useState<Status>({ k: "status.start" });
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
@@ -127,8 +134,7 @@ export default function App() {
     setDiscovering(true);
     setDiscErr(undefined);
     try {
-      const b = mapRef.current?.getBounds();
-      const r = b ? Math.min(Math.max(b.getNorthEast().distanceTo(b.getCenter()), 5000), 50000) : 15000;
+      const r = mapRef.current?.getRadiusM() ?? 15000;
       const res = await discoverGoogle(lat, lng, r, lang, known);
       setCands(res);
       setSignals(prev => ({ ...prev, ...res.matched }));
@@ -172,7 +178,7 @@ export default function App() {
   async function load(lat: number, lng: number, fly: boolean) {
     setLoading(true);
     try {
-      if (fly) mapRef.current?.setView([lat, lng], 14);
+      if (fly) mapRef.current?.setView(lat, lng, 14);
       let found: Restaurant[] = [];
       let usedKm = 0;
       for (const km of [3, 10, 30]) {
@@ -353,26 +359,33 @@ export default function App() {
           ))}
         </section>
         <section className="map">
+          {useGoogleMap ? (
+            <>
+              <GMap items={filtered} cands={GOOGLE_ON_MAP ? cands?.found ?? [] : []} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <div className="osm-credit">{t("map.osm")}</div>
+            </>
+          ) : (
           <MapContainer center={[41.3874, 2.1686]} zoom={13} style={{ height: "100%" }}>
-            <TileLayer attribution='&copy; OpenStreetMap' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
-            <GrabMap mapRef={mapRef} />
-            <FlyTo r={selected} />
-            {filtered.map(r => (
-              <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={r.id === selId ? 12 : 9}
-                pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_COLOR[r.level], fillOpacity: 1 }}
-                eventHandlers={{ click: () => setSelId(r.id) }}>
-                <Popup><b>{r.name}</b><br />{t(`level.${r.level}.desc` as Key)}<br />{r.address || t("noAddress")}<br /><small>{t(`source.${r.source}` as Key)}</small></Popup>
-              </CircleMarker>
-            ))}
-            {GOOGLE_ON_MAP && cands?.found.map(c => (
-              <CircleMarker key={c.gid} center={[c.lat, c.lng]} radius={8}
-                pathOptions={{ color: "#fff", weight: 2, fillColor: c.hundred ? "#2e7d32" : "#757575", fillOpacity: 0.95, dashArray: "3" }}>
-                <Popup><b>{c.name}</b><br />{t("g.candTitle")}<br />{c.address}<br />
-                  {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}<br />
-                  <small><GIcon /> {t("g.attrib")}</small></Popup>
-              </CircleMarker>
-            ))}
-          </MapContainer>
+              <TileLayer attribution='&copy; OpenStreetMap' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
+              <GrabMap mapRef={mapRef} />
+              <FlyTo r={selected} />
+              {filtered.map(r => (
+                <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={r.id === selId ? 12 : 9}
+                  pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_COLOR[r.level], fillOpacity: 1 }}
+                  eventHandlers={{ click: () => setSelId(r.id) }}>
+                  <Popup><b>{r.name}</b><br />{t(`level.${r.level}.desc` as Key)}<br />{r.address || t("noAddress")}<br /><small>{t(`source.${r.source}` as Key)}</small></Popup>
+                </CircleMarker>
+              ))}
+              {GOOGLE_ON_MAP && cands?.found.map(c => (
+                <CircleMarker key={c.gid} center={[c.lat, c.lng]} radius={8}
+                  pathOptions={{ color: "#fff", weight: 2, fillColor: c.hundred ? "#2e7d32" : "#757575", fillOpacity: 0.95, dashArray: "3" }}>
+                  <Popup><b>{c.name}</b><br />{t("g.candTitle")}<br />{c.address}<br />
+                    {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}<br />
+                    <small><GIcon /> {t("g.attrib")}</small></Popup>
+                </CircleMarker>
+              ))}
+            </MapContainer>
+          )}
         </section>
       </main>
 
