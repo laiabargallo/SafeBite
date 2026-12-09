@@ -10,8 +10,9 @@ button { cursor: pointer; font: inherit; }
 .chip { border: 1px solid #bbb; background: #fff; border-radius: 999px; padding: 4px 10px; font-size: .85rem; }
 .chip.on { background: var(--brand); color: #fff; border-color: var(--brand); }
 .filters input[type=search] { flex: 1; min-width: 140px; padding: 6px 10px; border: 1px solid #bbb; border-radius: 8px; }
-main { flex: 1; display: grid; grid-template-columns: 1fr; grid-template-rows: 45% 55%; min-height: 0; }
-@media (min-width: 800px) { main { grid-template-columns: 380px 1fr; grid-template-rows: 1fr; } .list { order: 0 } }
+main { flex: 1; display: grid; grid-template-columns: 1fr; grid-template-rows: 55% 45%; min-height: 0; }
+.map { order: -1; }
+@media (min-width: 800px) { main { grid-template-columns: 380px 1fr; grid-template-rows: 1fr; } .map { order: 0; } }
 .list { overflow-y: auto; padding: 8px 12px; }
 .map { min-height: 0; min-width: 0; height: 100%; overflow: hidden; }
 .card { border: 1px solid #ddd; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fff; cursor: pointer; }
@@ -29,3 +30,7 @@ form .primary { background: var(--brand); color: #fff; border: 0; border-radius:
 form .secondary { background: #eee; border: 0; border-radius: 8px; padding: 8px 14px; }
 .status { padding: 4px 12px; font-size: .8rem; color: #555; background: #f4f4f4; }
 header h1 small { font-weight: 400; font-size: .75rem; opacity: .9; margin-left: 6px; }
+
+.empty { text-align: center; padding: 18px 8px; }
+.primary-btn { background: var(--brand); color: #fff; border: 0; border-radius: 999px; padding: 10px 20px; font-weight: 600; }
+.primary-btn:disabled { opacity: .6; }

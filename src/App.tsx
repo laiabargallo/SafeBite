@@ -130,6 +130,13 @@ export default function App() {
       <main>
         <section className="list">
           {filtered.length === 0 && items.length > 0 && <p className="muted">Sin resultados con estos filtros.</p>}
+          {items.length === 0 && (
+            <div className="empty">
+              <p><b>Encuentra restaurantes sin gluten cerca de ti.</b></p>
+              <p className="muted">Usa tu ubicación o mueve el mapa a otra ciudad y pulsa «Buscar en esta zona».</p>
+              <button className="primary-btn" disabled={loading} onClick={nearMe}>📍 Cerca de mí</button>
+            </div>
+          )}
           {filtered.map(r => (
             <div key={r.id} className={"card" + (r.id === selId ? " sel" : "")} onClick={() => setSelId(r.id)}>
               <h3>{r.name} {r.verified && "✔"}</h3>
