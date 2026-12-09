@@ -36,3 +36,5 @@ header h1 small { font-weight: 400; font-size: .75rem; opacity: .9; margin-left:
 .primary-btn:disabled { opacity: .6; }
 .status { white-space: pre-line; }
 .build { opacity: .5; }
+.update-banner { background: #1565c0; color: #fff; padding: 8px 12px; font-size: .85rem; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.update-banner button { background: #fff; color: #1565c0; border: 0; border-radius: 8px; padding: 4px 12px; font-weight: 600; }

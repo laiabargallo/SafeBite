@@ -45,6 +45,20 @@ export default function App() {
   const [selId, setSelId] = useState<string>();
   const [adding, setAdding] = useState(false);
   const [exportText, setExportText] = useState<string>();
+  const [newVersion, setNewVersion] = useState(false);
+
+  useEffect(() => {
+    // ¿Hay una versión más nueva publicada? Se comprueba al abrir y al volver a la pestaña.
+    const check = () =>
+      fetch(`./version.json?t=${Date.now()}`, { cache: "no-store" })
+        .then(r => (r.ok ? r.json() : null))
+        .then((v: { build?: string } | null) => { if (v?.build && v.build !== __BUILD__ && __BUILD__ !== "dev") setNewVersion(true); })
+        .catch(() => {});
+    check();
+    const onVis = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, []);
 
   useEffect(() => {
     // Locales comprobados por SafeBite: se editan en public/locales.json
@@ -156,6 +170,12 @@ export default function App() {
 
   return (
     <>
+      {newVersion && (
+        <div className="update-banner">
+          Hay una versión nueva de SafeBite.
+          <button onClick={() => { const u = new URL(location.href); u.searchParams.set("v", String(Date.now())); location.replace(u.toString()); }}>Actualizar</button>
+        </div>
+      )}
       <header>
         <h1>🌾 SafeBite <small>Restaurantes sin gluten</small></h1>
         <button className="add-btn" onClick={() => setAdding(true)}>+ Proponer</button>
