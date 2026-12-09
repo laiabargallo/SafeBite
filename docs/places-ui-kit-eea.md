@@ -1,5 +1,7 @@
 # SafeBite en el EEA: diseño con Google Maps + Places UI Kit
 
+> **CORRECCIÓN (2026-12-09, ver `docs/prototipo-ui-kit-resultados.md` §4 y `node scripts/profit.mjs`):** las tablas de rentabilidad de este documento **omitían el IVA (21 %)** del precio al consumidor, usaban una sola comisión (15 %) y un premium «típico» sin considerar el que agota su tope. Corregido, el ingreso neto por suscriptor baja un 21 % y la conversión de equilibrio sube: p. ej. Places API a 10.000 usuarios y 4,99 € pasa de **7,4 % a 9,8 %** (12,8–13,3 % con comisión 30 %). Para el EEA este modelo **no es aplicable** (ver `docs/places-ui-kit-eea.md`). Usa las cifras corregidas.
+
 > Estado: **estudio y propuesta de diseño. No se ha cambiado código ni arquitectura, no se ha publicado nada y no se ha generado consumo real en Google.**
 > Complementa `docs/viabilidad-economica.md` (§8 EEA), que queda **superado en lo relativo al EEA** por este documento.
 > Datos confirmados por el responsable (2026-12-09): proyecto de Google Cloud **creado hoy**, cuenta **personal**, facturación en **España** → aplican las **EEA Terms of Service** y las **EEA Service Specific Terms** desde el primer día; no existe «estado sin modificar».

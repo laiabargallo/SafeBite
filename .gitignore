@@ -30,3 +30,4 @@ public/data/
 .env
 .env.*
 !.env.example
+prototypes/**/config.local.js

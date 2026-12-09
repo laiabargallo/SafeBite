@@ -1,5 +1,7 @@
 # SafeBite · Estudio de viabilidad económica y propuesta de optimización (Google Maps + Places)
 
+> **CORRECCIÓN (2026-12-09, ver `docs/prototipo-ui-kit-resultados.md` §4 y `node scripts/profit.mjs`):** las tablas de rentabilidad de este documento **omitían el IVA (21 %)** del precio al consumidor, usaban una sola comisión (15 %) y un premium «típico» sin considerar el que agota su tope. Corregido, el ingreso neto por suscriptor baja un 21 % y la conversión de equilibrio sube: p. ej. Places API a 10.000 usuarios y 4,99 € pasa de **7,4 % a 9,8 %** (12,8–13,3 % con comisión 30 %). Para el EEA este modelo **no es aplicable** (ver `docs/places-ui-kit-eea.md`). Usa las cifras corregidas.
+
 > Estado: **estudio y propuesta. No se ha cambiado código, arquitectura ni proveedor, ni se ha publicado nada.**
 > Premisa estratégica (decidida por el responsable del proyecto): **Google Maps sigue siendo el mapa principal** y el descubrimiento se basa en Google Places (reseñas de gluten, fotos, autocompletado, información). La base propia y la verificación SafeBite son un complemento.
 > Precios: lista oficial **global, USD por 1.000 eventos**, «Last updated 2026-11-19», consultada 2026-12-09 (ver `src/costs.ts`). No se han inventado tarifas. Lo que no se ha podido verificar está en el §12.
