@@ -192,12 +192,13 @@ export default function App() {
 
   const propose = (x: { name: string; address: string; mapsUri?: string; kind?: string; hundred?: boolean }) => openAdd(proposalFrom(x, lang));
 
-  async function discover(lat: number, lng: number, known: Restaurant[]) {
+  async function discover(lat: number, lng: number, known: Restaurant[], radiusM?: number) {
     if (!googleEnabled) return;
     setDiscovering(true);
     setDiscErr(undefined);
     try {
-      const r = mapRef.current?.getRadiusM() ?? 15000;
+      // Tras mover el mapa por código sus límites aún no se han actualizado: se usa un radio fijo.
+      const r = radiusM ?? mapRef.current?.getRadiusM() ?? 15000;
       const res = await discoverGoogle(lat, lng, r, lang, known);
       setCands(res);
       setSignals(prev => ({ ...prev, ...res.matched }));
@@ -208,7 +209,7 @@ export default function App() {
     }
   }
 
-  const goCity = (c: { lat: number; lng: number }) => { mapRef.current?.setView(c.lat, c.lng, 13); void load(c.lat, c.lng, false); };
+  const goCity = (c: { lat: number; lng: number }) => { mapRef.current?.setView(c.lat, c.lng, 13); void load(c.lat, c.lng, false, 7000); };
 
   // En el móvil, al elegir un sitio de la lista se pasa al mapa para ver dónde está.
   const pick = (id: string) => { setSelId(id); if (window.matchMedia("(max-width: 799px)").matches) setView("map"); };
@@ -226,7 +227,7 @@ export default function App() {
     if (first?.area) {
       setQuery("");
       mapRef.current?.setView(first.lat, first.lng, 13);
-      void load(first.lat, first.lng, false);
+      void load(first.lat, first.lng, false, 7000);
     } else {
       setHits({ q, list: list.filter(h => !h.area) });
       if (list[0]) { mapRef.current?.setView(list[0].lat, list[0].lng, 15); setSelId("h" + list[0].gid); }
@@ -318,7 +319,7 @@ export default function App() {
   );
   const selected = items.find(r => r.id === selId);
 
-  async function load(lat: number, lng: number, fly: boolean) {
+  async function load(lat: number, lng: number, fly: boolean, radiusM?: number) {
     setLoading(true);
     if (window.matchMedia("(max-width: 799px)").matches) setView("map");
     let found: Restaurant[] = [];
@@ -347,7 +348,7 @@ export default function App() {
     } finally {
       setLoading(false);
       // El descubrimiento en Google va aparte: se lanza aunque OpenStreetMap haya fallado.
-      void discover(lat, lng, [...items.filter(r => !r.id.startsWith("osm-")), ...found]);
+      void discover(lat, lng, [...items.filter(r => !r.id.startsWith("osm-")), ...found], radiusM);
     }
   }
 
@@ -370,7 +371,7 @@ export default function App() {
     if (!navigator.geolocation) return setStatus({ k: "status.noGeo" });
     setStatus({ k: "status.locating" });
     navigator.geolocation.getCurrentPosition(
-      pos => load(pos.coords.latitude, pos.coords.longitude, true),
+      pos => load(pos.coords.latitude, pos.coords.longitude, true, 5000),
       () => setStatus({ k: "status.geoFail" }),
       { enableHighAccuracy: false, timeout: 10000 },
     );
