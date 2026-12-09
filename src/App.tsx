@@ -6,7 +6,8 @@ import { searchGlutenFree } from "./osm";
 import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
 import { autocomplete, discoverGoogle, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
-import { cloudEnabled, fetchApproved, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
+import Admin from "./Admin";
+import { adminList, cloudEnabled, fetchApproved, isAdmin, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
 import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
 
@@ -87,6 +88,9 @@ export default function App() {
   const [nameBusy, setNameBusy] = useState(false);
   const [sugg, setSugg] = useState<{ id: string; text: string }[]>([]);
   const sessionTok = useRef(crypto.randomUUID());
+  const [admin, setAdmin] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [pendingN, setPendingN] = useState(0);
   const [prefill, setPrefill] = useState<Proposal>();
 
   useEffect(() => {
@@ -113,6 +117,14 @@ export default function App() {
       .catch(() => {});
   }, []);
 
+  // ¿Es la persona administradora? Lo decide la base de datos (RLS), no la web.
+  const refreshAdmin = () => adminList("pending").then(l => setPendingN(l.length)).catch(() => {});
+  useEffect(() => {
+    if (!cloudEnabled || !user) { setAdmin(false); return; }
+    isAdmin().then(ok => { setAdmin(ok); if (ok) void refreshAdmin(); });
+  }, [user]);
+  const reloadCloud = () => fetchApproved().then(list => setItems(prev => [...list, ...prev.filter(r => !r.id.startsWith("cloud-"))])).catch(() => {});
+
   useEffect(() => {
     // Cuentas y base de datos (solo si están activadas en src/config.ts)
     if (!cloudEnabled) return;
@@ -120,7 +132,7 @@ export default function App() {
       .then(list => setItems(prev => [...list, ...prev.filter(r => !r.id.startsWith("cloud-"))]))
       .catch(() => {});
     let stop = () => {};
-    watchUser(u => { setUser(u); if (u) setLoginOpen(false); }).then(s => { stop = s; }).catch(() => {});
+    watchUser(u => { setUser(u); if (u) setLoginOpen(false); if (!u) setAdmin(false); }).then(s => { stop = s; }).catch(() => {});
     return () => stop();
   }, []);
 
@@ -371,6 +383,7 @@ export default function App() {
           <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
             {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
           </select>
+          {admin && <button className="add-btn" onClick={() => setAdminOpen(true)}>🛡 Moderar{pendingN > 0 && <span className="admin-badge">{pendingN}</span>}</button>}
           <button className="add-btn" onClick={() => void openAdd()}>{t("add")}</button>
         </div>
       </header>
@@ -496,6 +509,8 @@ export default function App() {
           )}
         </section>
       </main>
+
+      {adminOpen && admin && <Admin onClose={() => setAdminOpen(false)} onChanged={() => { void reloadCloud(); void refreshAdmin(); }} />}
 
       {exportText && (
         <dialog ref={openModal} onClose={() => setExportText(undefined)}>

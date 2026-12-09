@@ -100,3 +100,39 @@ export async function watchUser(cb: (u: User | null) => void): Promise<() => voi
   const sub = c.auth.onAuthStateChange((_e, session) => cb(session?.user ?? null));
   return () => sub.data.subscription.unsubscribe();
 }
+
+// ---- Moderación (solo funciona para la persona administradora; la base de datos lo comprueba con RLS) ----
+export interface AdminPlace {
+  id: string; created_at: string; name: string; city: string; address: string; cuisine: string;
+  lat: number; lng: number; level: number; notes: string; source_url: string | null;
+  status: "pending" | "approved" | "rejected"; verified: boolean;
+}
+
+export async function isAdmin(): Promise<boolean> {
+  try {
+    const c = await client();
+    const { data, error } = await c.rpc("is_admin");
+    return !error && data === true;
+  } catch { return false; }
+}
+
+export async function adminList(status: AdminPlace["status"]): Promise<AdminPlace[]> {
+  const c = await client();
+  const { data, error } = await c.from("places").select("*").eq("status", status).order("created_at", { ascending: false });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as AdminPlace[];
+}
+
+export async function adminUpdate(id: string, patch: Partial<Pick<AdminPlace, "status" | "verified" | "level" | "name" | "city" | "address" | "cuisine" | "notes">>) {
+  const c = await client();
+  const { data, error } = await c.from("places").update(patch).eq("id", id).select("id");
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("No se pudo modificar (¿ejecutaste el SQL de administración?)");
+}
+
+export async function adminDelete(id: string) {
+  const c = await client();
+  const { data, error } = await c.from("places").delete().eq("id", id).select("id");
+  if (error) throw new Error(error.message);
+  if (!data?.length) throw new Error("No se pudo borrar (¿ejecutaste el SQL de administración?)");
+}

@@ -42,3 +42,24 @@ create policy "proponer" on public.places
 grant select on public.places to anon, authenticated;
 grant insert on public.places to authenticated;
 -- Nadie con la clave pública puede modificar ni borrar: no se concede update ni delete.
+
+-- ====================================================================
+-- PANEL DE MODERACIÓN (solo para la persona administradora)
+-- Sustituye TU_EMAIL por el correo con el que entras en SafeBite y ejecuta este bloque.
+-- ====================================================================
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select lower(coalesce(auth.jwt() ->> 'email', '')) = lower('TU_EMAIL');
+$$;
+grant execute on function public.is_admin() to anon, authenticated;
+
+create policy "admin ve todo" on public.places
+  for select to authenticated using (public.is_admin());
+create policy "admin modifica" on public.places
+  for update to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin borra" on public.places
+  for delete to authenticated using (public.is_admin());
+
+-- Los permisos de tabla se conceden a "authenticated", pero las políticas de arriba
+-- solo dejan actuar a la administradora: cualquier otro usuario es rechazado por RLS.
+grant update, delete on public.places to authenticated;
