@@ -26,6 +26,19 @@ echo "== 001 up";                  P "-f $DIR/001_classification_model.sql"
 echo "== 002 up";                  P "-f $DIR/002_verification_reports.sql"
 echo "== 002 up (idempotencia)";   P "-f $DIR/002_verification_reports.sql" 2>&1 | grep -v NOTICE || true
 echo "== permisos";                P "-f $DIR/10_permissions.sql"
+echo "== 003 up";                  P "-f $DIR/003_security_costs.sql"
+echo "== 003 up (idempotencia)";   P "-f $DIR/003_security_costs.sql" 2>&1 | grep -v NOTICE || true
+echo "== seguridad 003";           P "-f $DIR/11_security.sql"
+echo "== concurrencia de api_consume (30 peticiones paralelas, límite 5)"
+P "-c \"update public.api_limits set daily_limit=5, monthly_limit=5 where op='photo'\""
+for i in $(seq 1 30); do ( sh "$BIN/psql -h $DIR -p $PORT -X -q -t -A -d scratch -c \"set role service_role; select public.api_consume('photo','places.photo')\"" >> "$DIR/conc.out" 2>&1 ) & done; wait
+OKS=$(grep -c '^ok$' "$DIR/conc.out" || true)
+if [ "$OKS" != "5" ]; then echo "FALLO: esperaba 5 reservas y hubo $OKS"; sort "$DIR/conc.out" | uniq -c; exit 1; else echo "ok: exactamente 5 reservas de 30 intentos"; fi
+echo "== 003 down (rechaza con datos)"
+if P "-f $DIR/003_security_costs.down.sql" >/dev/null 2>&1; then echo "FALLO: 003 down debía negarse"; exit 1; else echo "ok: se niega"; fi
+echo "== 003 down (forzado)";      P "-c \"set app.force_down='on'\" -f $DIR/003_security_costs.down.sql"
+echo "== 003 up otra vez";         P "-f $DIR/003_security_costs.sql"
+echo "== 003 down limpio";         P "-c \"set app.force_down='on'\" -f $DIR/003_security_costs.down.sql"
 echo "== 002 down (rechaza con datos)"
 if P "-f $DIR/002_verification_reports.down.sql" >/dev/null 2>&1; then echo "FALLO: el down debía negarse con datos"; exit 1; else echo "ok: se niega"; fi
 echo "== 002 down (forzado)";      P "-c \"set app.force_down='on'\" -f $DIR/002_verification_reports.down.sql"

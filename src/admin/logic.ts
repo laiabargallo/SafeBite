@@ -10,7 +10,7 @@ export interface ReviewRow { place: AdminPlace; state: ReviewState; last?: Evide
 export function reviewOf(place: AdminPlace, evidence: EvidenceRecord[], now: Date, opts: ReviewOptions): ReviewRow {
   const own = evidence.filter(e => e.placeId === place.id);
   const v = verificationOf(place);
-  const d = deriveVerification({ evidence: place.verified ? own : [], legacy: v ? { at: v.at, note: v.note } : undefined, needsReview: place.needs_review === true }, now, opts);
+  const d = deriveVerification({ level: place.level, evidence: place.verified ? own : [], legacy: v ? { at: v.at, note: v.note } : undefined, needsReview: place.needs_review === true }, now, opts);
   const last = [...own].filter(e => e.basis === "safebite_checked").sort((a, b) => b.checkedAt.localeCompare(a.checkedAt))[0];
   return { place, state: d.state, last };
 }
@@ -19,7 +19,9 @@ export function reviewOf(place: AdminPlace, evidence: EvidenceRecord[], now: Dat
 export function reviewQueues(places: AdminPlace[], evidence: EvidenceRecord[], now: Date, opts: ReviewOptions) {
   const rows = places.filter(p => p.status === "approved").map(p => reviewOf(p, evidence, now, opts));
   const by = (s: ReviewState["status"]) => rows.filter(r => r.state.status === s);
-  return { expired: by("expired"), due: by("review_due"), pending: by("pending"), verified: by("verified") };
+  // «Por revisar» = un moderador la pidió (ya no es vigente) o está a punto de caducar (todavía vigente).
+  const due = rows.filter(r => r.state.status === "review_due" || (r.state.status === "verified" && r.state.expiringSoon));
+  return { expired: by("expired"), due, pending: by("pending"), verified: rows.filter(r => r.state.status === "verified" && !r.state.expiringSoon) };
 }
 
 export interface DuplicatePair { a: AdminPlace; b: AdminPlace; result: MatchResult }

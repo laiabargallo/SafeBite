@@ -662,7 +662,7 @@ export default function App() {
                   <div className="card-body">
                     <h3>{r.name}{r.verification && <span className="verified" title={t("trustf.verified")}><Icon name="shield" size={15} /></span>}</h3>
                     <div className="meta">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</div>
-                    {(r.review?.status === "review_due" || r.review?.status === "expired") && <p style={{ margin: "4px 0 0" }}><ReviewPill r={r} lang={lang} /></p>}
+                    {(r.review?.status === "review_due" || r.review?.status === "expired" || r.review?.expiringSoon) && <p style={{ margin: "4px 0 0" }}><ReviewPill r={r} lang={lang} /></p>}
                     <Tags d={describe(r, signals[r.id])} verification={r.verification} lang={lang}
                       extra={signals[r.id] && signals[r.id].analyzed > 0 && <span className="gsig"><GIcon />{t("g.mentionsOf", { n: signals[r.id].mentions, m: signals[r.id].analyzed })}</span>} />
                   </div>

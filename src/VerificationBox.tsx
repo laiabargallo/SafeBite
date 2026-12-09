@@ -12,10 +12,15 @@ const day = (s: string, lang: Lang) => { const d = new Date(`${s.slice(0, 10)}T0
 export function ReviewPill({ r, lang }: { r: Restaurant; lang: Lang }) {
   const s = r.review;
   if (!s) return null;
-  if (s.status === "pending" && !r.expired) return null;
+  if (s.status === "pending" && !r.expired && !r.inReview) return null;
   const date = s.checkedAt ? day(s.checkedAt, lang) : "";
   const until = s.expiresAt ? day(s.expiresAt, lang) : "";
-  return <span className={"review " + s.status}>{t(`review.${s.status}` as Key, { date, until })}</span>;
+  return (
+    <span className={"review " + s.status}>
+      {t(`review.${s.status}` as Key, { date, until })}
+      {s.status === "verified" && s.expiringSoon && <em> · {t("review.expiring", { days: s.daysLeft ?? 0 })}</em>}
+    </span>
+  );
 }
 
 function Features({ rec }: { rec: EvidenceRecord }) {
@@ -48,10 +53,10 @@ export function EvidenceView({ r, lang, googleCaution }: { r: Restaurant; lang: 
   const declared = all.filter(e => e.basis === "venue_declared");
   const checked = all.filter(e => e.basis === "safebite_checked");
   const status = r.review?.status;
-  const current = status === "verified" || status === "review_due";
+  const current = status === "verified"; // pendiente de revisión o caducada: se muestra como historial
   return (
     <div className="evidence">
-      {(r.review || r.expired) && <p><ReviewPill r={r} lang={lang} /></p>}
+      {(r.review || r.expired || r.inReview) && <p><ReviewPill r={r} lang={lang} /></p>}
       {checked[0] && (
         <section className={"evbox checked" + (current ? "" : " old")}>
           <h4><Icon name="shield" size={14} />{t("ev.checked.title")}{!current && <em> · {t("ev.old")}</em>}</h4>

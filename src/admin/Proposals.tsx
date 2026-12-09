@@ -42,7 +42,7 @@ export default function Proposals({ c }: { c: Ctx }) {
               </div>
               {p.notes && <p className="gp-quote">{p.notes}</p>}
               <p className="muted">
-                Verificación: <b>{{ pending: "pendiente", verified: "vigente", review_due: "pendiente de nueva revisión", expired: "caducada" }[rv.state.status]}</b>
+                Verificación: <b>{{ pending: "pendiente", verified: "vigente", review_due: "pendiente de nueva revisión (no vigente)", expired: "caducada" }[rv.state.status]}</b>
                 {rv.state.checkedAt && <> · última comprobación {dayStr(rv.state.checkedAt)}</>}
                 {p.verified && !verificationOf(p) && !rv.last && <span style={{ color: "#a52714" }}> · marcado verificado sin evidencia: no se muestra como verificado</span>}
               </p>

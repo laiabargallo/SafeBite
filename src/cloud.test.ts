@@ -26,7 +26,7 @@ vi.mock("./config", () => ({ SUPABASE_URL: "https://x.test", SUPABASE_KEY: "k", 
 
 const cloud = await import("./cloud");
 const NOW = new Date("2026-06-01T12:00:00Z");
-const FEATS = { exclusiveKitchen: "yes", separateArea: "yes", separateUtensils: "unknown", dedicatedFryer: "no", separateStorage: "unknown", staffTraining: "unknown", crossContactProtocol: "unknown" };
+const FEATS = { exclusiveKitchen: "unknown", separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "no", separateStorage: "unknown", staffTraining: "unknown", crossContactProtocol: "unknown" };
 const row = (o: Record<string, unknown> = {}) => ({ id: "u1", name: "Local", city: "Barcelona", address: "Carrer Major 3", cuisine: "x", lat: 41.4, lng: 2.17, level: 2, notes: "", source_url: null, verified: false, ...o });
 const ev = (o: Record<string, unknown> = {}) => ({ id: "e1", place_id: "u1", created_at: "2026-05-01T00:00:00Z", basis: "safebite_checked", source: "visit", checked_at: "2026-05-01", url: null, features: FEATS, observations: "Visita y carta revisada", ...o });
 
@@ -69,7 +69,19 @@ describe("toRestaurant: verificación derivada de la evidencia", () => {
   it("needs_review lo pone un moderador: pasa a «pendiente de revisión» sin perder la verificación vigente", () => {
     const r = cloud.toRestaurant(row({ verified: true, needs_review: true, place_evidence: [ev()] }), NOW);
     expect(r.review?.status).toBe("review_due");
-    expect(r.verification?.status).toBe("review_due");
+    expect(r.verification).toBeUndefined(); // no se presenta como vigente
+    expect(r.sources).not.toContain("safebite");
+    expect(r.inReview?.at).toBe("2026-05-01"); // la comprobación anterior queda como historial
+    expect(r.evidence).toHaveLength(1);
+  });
+  it("una comprobación parcial no verifica el local aunque tenga verified = true", () => {
+    const r = cloud.toRestaurant(row({ verified: true, place_evidence: [ev({ features: { ...FEATS, separateUtensils: "unknown", dedicatedFryer: "unknown" } })] }), NOW);
+    expect(r.verification).toBeUndefined();
+    expect(r.review?.status).toBe("pending");
+  });
+  it("el nivel 3 declarado necesita cocina exclusiva comprobada", () => {
+    expect(cloud.toRestaurant(row({ level: 3, verified: true, place_evidence: [ev()] }), NOW).verification).toBeUndefined();
+    expect(cloud.toRestaurant(row({ level: 3, verified: true, place_evidence: [ev({ features: { ...FEATS, exclusiveKitchen: "yes", dedicatedFryer: "yes" } })] }), NOW).verification).toBeDefined();
   });
   it("datos antiguos de la 001 (fecha y nota, sin evidencia) cuentan como una comprobación sin detalle; no se inventan características", () => {
     const r = cloud.toRestaurant(row({ verified: true, verified_at: "2026-05-10T00:00:00Z", verification_note: "Web oficial revisada" }), NOW);

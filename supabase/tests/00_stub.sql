@@ -1,6 +1,6 @@
 -- Mínimo de Supabase para probar en local (solo pruebas).
-create role anon nologin; create role authenticated nologin;
-grant usage on schema public to anon, authenticated;
+create role anon nologin; create role authenticated nologin; create role service_role nologin;
+grant usage on schema public to anon, authenticated, service_role;
 create schema auth;
 create table auth.users (id uuid primary key, email text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claims', true)::jsonb ->> 'sub', '')::uuid $$;

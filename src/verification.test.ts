@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { trustOf } from "./classification";
 import { REPORT_LIMITS, checkLimits, validateReport, type ReportHistory } from "./reports";
-import { deriveVerification, emptyFeatures, latestCheck, normalizeFeatures, reviewState, validateEvidence, type EvidenceRecord } from "./verification";
+import { assessEvidence, deriveVerification, emptyFeatures, latestCheck, normalizeFeatures, reviewState, validateEvidence, type EvidenceRecord, type Features } from "./verification";
 
 const NOW = new Date("2026-12-09T12:00:00Z");
 const rec = (over: Partial<EvidenceRecord> = {}): EvidenceRecord => ({
@@ -46,8 +46,14 @@ describe("estados de revisión (180 días)", () => {
     expect(s.status).toBe("verified");
     expect(s.daysLeft).toBe(170);
   });
-  it("quedan ≤30 días: pendiente de nueva revisión (sigue vigente)", () => {
-    expect(reviewState([rec({ checkedAt: daysAgo(160) })], NOW).status).toBe("review_due");
+  it("quedan ≤30 días: sigue VIGENTE y solo se avisa de que caduca pronto", () => {
+    const s = reviewState([rec({ checkedAt: daysAgo(160) })], NOW);
+    expect(s.status).toBe("verified");
+    expect(s.expiringSoon).toBe(true);
+    expect(reviewState([rec({ checkedAt: daysAgo(100) })], NOW).expiringSoon).toBe(false);
+  });
+  it("«pendiente de nueva revisión» solo la marca un moderador", () => {
+    expect(reviewState([rec({ checkedAt: daysAgo(10) })], NOW, { needsReview: true }).status).toBe("review_due");
   });
   it("pasados 180 días: caducada", () => {
     expect(reviewState([rec({ checkedAt: daysAgo(181) })], NOW).status).toBe("expired");
@@ -121,5 +127,72 @@ describe("reportes", () => {
   });
   it("pasadas 24 h se puede volver a reportar el mismo local", () => {
     expect(checkLimits([{ placeRef: "cloud:x", createdAt: new Date(NOW.getTime() - 25 * 3_600_000).toISOString(), status: "dismissed" }], "cloud:x", NOW)).toBeNull();
+  });
+});
+
+describe("pendiente de revisión: la verificación anterior es historial, no vigente", () => {
+  const yes = (o: Partial<Features> = {}): Features => ({ ...emptyFeatures(), separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "yes", ...o });
+  const chk = (days: number, f = yes()) => rec({ checkedAt: daysAgo(days), features: f });
+  it("needsReview: sin verificación vigente, con la fecha anterior conservada", () => {
+    const d = deriveVerification({ evidence: [chk(10)], needsReview: true, level: 2 }, NOW);
+    expect(d.verification).toBeUndefined();
+    expect(d.inReview?.at).toBe(daysAgo(10));
+    expect(d.state.status).toBe("review_due");
+  });
+  it("sin needsReview, la misma comprobación sí es vigente", () => {
+    expect(deriveVerification({ evidence: [chk(10)], level: 2 }, NOW).verification?.status).toBe("verified");
+  });
+});
+
+describe("suficiencia y coherencia de la evidencia (assessEvidence)", () => {
+  const f = (o: Partial<Features>): Features => ({ ...emptyFeatures(), ...o });
+  const checked = (features: Features) => ({ basis: "safebite_checked" as const, features });
+  it("una comprobación parcial (pocas características) no puede verificar", () => {
+    expect(assessEvidence(checked(f({ separateArea: "yes", separateUtensils: "yes" })), 1)).toContain("too_few");
+    expect(assessEvidence(checked(f({ separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "no" })), 1)).toEqual([]);
+  });
+  it("«sin datos» no cuenta como respuesta", () => {
+    expect(assessEvidence(checked(emptyFeatures()), 1)).toContain("too_few");
+  });
+  it("la declaración del local nunca puede verificar", () => {
+    expect(assessEvidence({ basis: "venue_declared", features: f({ separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "yes" }) }, 1)).toContain("not_checked");
+  });
+  it("cocina exclusiva «sí» con una separación «no» es incoherente", () => {
+    expect(assessEvidence(checked(f({ exclusiveKitchen: "yes", separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "no" })), 1)).toContain("contradiction");
+  });
+  it("nivel 3 declarado exige cocina exclusiva «sí»", () => {
+    const base = f({ separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "yes" });
+    expect(assessEvidence(checked(base), 3)).toContain("level3_needs_exclusive");
+    expect(assessEvidence(checked({ ...base, exclusiveKitchen: "yes" }), 3)).toEqual([]);
+    expect(assessEvidence(checked({ ...base, exclusiveKitchen: "no" }), 3)).toContain("level3_needs_exclusive");
+  });
+  it("nivel 2 declarado exige protocolo «sí» o al menos dos separaciones «sí»", () => {
+    expect(assessEvidence(checked(f({ separateArea: "yes", staffTraining: "yes", dedicatedFryer: "no" })), 2)).toContain("level2_needs_protocol");
+    expect(assessEvidence(checked(f({ crossContactProtocol: "yes", staffTraining: "yes", dedicatedFryer: "no" })), 2)).toEqual([]);
+    expect(assessEvidence(checked(f({ separateArea: "yes", separateUtensils: "yes", staffTraining: "no" })), 2)).toEqual([]);
+  });
+  it("nivel 0/1 no exigen más que las 3 respuestas", () => {
+    const x = checked(f({ staffTraining: "no", dedicatedFryer: "no", separateArea: "no" }));
+    expect(assessEvidence(x, 0)).toEqual([]);
+    expect(assessEvidence(x, 1)).toEqual([]);
+  });
+  it("una comprobación insuficiente o incoherente NO verifica aunque exista (defensa en profundidad)", () => {
+    const partial = rec({ checkedAt: daysAgo(5), features: f({ separateArea: "yes" }) });
+    const d = deriveVerification({ evidence: [partial], level: 1 }, NOW);
+    expect(d.verification).toBeUndefined();
+    expect(d.state.status).toBe("pending");
+  });
+  it("una comprobación parcial más reciente NO anula una completa anterior (queda en el historial)", () => {
+    const good = rec({ checkedAt: daysAgo(40), features: f({ separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "yes" }) });
+    const partial = rec({ checkedAt: daysAgo(2), features: f({ separateArea: "yes" }) });
+    const d = deriveVerification({ evidence: [good, partial], level: 2 }, NOW);
+    expect(d.verification?.at).toBe(daysAgo(40));
+  });
+  it("el nivel 3 declarado sin cocina exclusiva comprobada no queda como verificado", () => {
+    const c = rec({ checkedAt: daysAgo(5), features: f({ separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "yes" }) });
+    expect(deriveVerification({ evidence: [c], level: 3 }, NOW).verification).toBeUndefined();
+  });
+  it("los datos heredados de la 001 se respetan (comprobación sin detalle hecha por un moderador)", () => {
+    expect(deriveVerification({ evidence: [], legacy: { at: daysAgo(10), note: "Web oficial revisada" }, level: 3 }, NOW).verification).toBeDefined();
   });
 });

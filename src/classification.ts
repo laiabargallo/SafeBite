@@ -14,8 +14,8 @@ export type SafetyLevel = 0 | 1 | 2 | 3;
 export type SourceKind = "google" | "osm" | "community" | "venue" | "safebite";
 export type Trust = "verified" | "declared" | "reviews" | "insufficient";
 
-/** Verificación VIGENTE de SafeBite. `review_due` = sigue vigente pero toca revisarla pronto. Una caducada no es una Verification: ver Classified.expired. */
-export interface Verification { at: string; note: string; status?: "verified" | "review_due" }
+/** Verificación VIGENTE de SafeBite. Una caducada o pendiente de nueva revisión no es una Verification: ver Classified.expired / inReview. */
+export interface Verification { at: string; note: string; status?: "verified" }
 
 /** Fuentes que pueden DECLARAR un nivel (Google no está entre ellas). */
 const DECLARING: SourceKind[] = ["osm", "community", "venue"];
@@ -32,6 +32,8 @@ export interface Classified {
   verification?: Verification;
   /** Última verificación, ya caducada: se conserva como historial pero NO cuenta como verificación vigente. */
   expired?: { at: string };
+  /** Un moderador pidió una nueva revisión: la comprobación anterior es historial y NO cuenta como vigente. */
+  inReview?: { at: string };
 }
 
 export function trustOf(r: Classified): Trust {

@@ -30,6 +30,7 @@ export interface EvidenceRecord {
   features: Features;
   observations?: string; // observaciones del moderador (públicas: no incluir datos personales)
   createdAt?: string;
+  legacy?: boolean; // sintetizada desde la migración 001 (fecha y nota, sin detalle)
 }
 
 export const emptyFeatures = (): Features => Object.fromEntries(FEATURE_KEYS.map(k => [k, "unknown"])) as Features;
@@ -63,7 +64,7 @@ export function validateEvidence(rec: EvidenceRecord, now: Date): EvidenceError[
 }
 
 export type ReviewStatus = "pending" | "verified" | "review_due" | "expired";
-export interface ReviewState { status: ReviewStatus; checkedAt?: string; expiresAt?: string; daysLeft?: number }
+export interface ReviewState { status: ReviewStatus; checkedAt?: string; expiresAt?: string; daysLeft?: number; expiringSoon?: boolean }
 export interface ReviewOptions { reviewDays?: number; warnDays?: number; needsReview?: boolean }
 
 /** Última comprobación de SafeBite (la declaración del local nunca cuenta como comprobación). */
@@ -73,8 +74,9 @@ export function latestCheck(records: EvidenceRecord[]): EvidenceRecord | undefin
 }
 
 /**
- * pending  = sin comprobación de SafeBite · verified = vigente · review_due = vigente pero toca revisar
- * (queda poco para caducar o un moderador la marcó) · expired = pasados los días de revisión.
+ * pending  = sin comprobación de SafeBite · verified = vigente (con `expiringSoon` si queda poco para caducar, sigue vigente)
+ * review_due = un MODERADOR pidió una nueva revisión: la verificación anterior queda como historial y NO se presenta como vigente
+ * expired = pasados los días de revisión (también historial).
  * Una señal de Google NO entra aquí: solo un moderador puede marcar `needsReview`.
  */
 export function reviewState(records: EvidenceRecord[], now: Date, opts: ReviewOptions = {}): ReviewState {
@@ -86,24 +88,54 @@ export function reviewState(records: EvidenceRecord[], now: Date, opts: ReviewOp
   const daysLeft = reviewDays - Math.floor((now.getTime() - start) / DAY);
   const base = { checkedAt: last.checkedAt, expiresAt: new Date(start + reviewDays * DAY).toISOString().slice(0, 10), daysLeft };
   if (daysLeft < 0) return { ...base, status: "expired" };
-  if (opts.needsReview || daysLeft <= warnDays) return { ...base, status: "review_due" };
-  return { ...base, status: "verified" };
+  if (opts.needsReview) return { ...base, status: "review_due" };
+  return { ...base, status: "verified", expiringSoon: daysLeft <= warnDays };
 }
 
-/** Para la clasificación: la verificación vigente (verified / review_due) o, si caducó, solo la fecha de la última. */
+/** Para la clasificación: la verificación vigente (solo `verified`) o, si caducó o está pendiente de revisión, solo la fecha de la última (historial). */
 export function deriveVerification(
-  input: { evidence: EvidenceRecord[]; legacy?: { at: string; note: string }; needsReview?: boolean },
+  input: { evidence: EvidenceRecord[]; legacy?: { at: string; note: string }; needsReview?: boolean; level?: number },
   now: Date,
   opts: Omit<ReviewOptions, "needsReview"> = {},
-): { verification?: Verification; expired?: { at: string }; state: ReviewState } {
+): { verification?: Verification; expired?: { at: string }; inReview?: { at: string }; state: ReviewState } {
   // Un registro antiguo con fecha y nota (migración 001) cuenta como UNA comprobación sin detalle (todo «desconocido»); no se inventa nada más.
   const records = [...input.evidence];
   if (input.legacy && !latestCheck(input.evidence)) {
-    records.push({ basis: "safebite_checked", source: "other", checkedAt: input.legacy.at.slice(0, 10), observations: input.legacy.note, features: emptyFeatures() });
+    records.push({ basis: "safebite_checked", source: "other", checkedAt: input.legacy.at.slice(0, 10), observations: input.legacy.note, features: emptyFeatures(), legacy: true });
   }
-  const state = reviewState(records, now, { ...opts, needsReview: input.needsReview });
-  const last = latestCheck(records);
-  if (!last || state.status === "pending") return { state };
+  // Solo cuentan las comprobaciones que respaldan lo que se presenta (suficientes y coherentes con el nivel declarado); las heredadas de la 001 se respetan.
+  // Una comprobación parcial más reciente queda en el historial pero no sustituye a una completa anterior ni verifica por sí sola.
+  const sound = records.filter(r => r.legacy || input.level == null || assessEvidence(r, input.level).length === 0);
+  const last = latestCheck(sound);
+  if (!last) return { state: { status: "pending", checkedAt: latestCheck(records)?.checkedAt } };
+  const state = reviewState(sound, now, { ...opts, needsReview: input.needsReview });
+  if (state.status === "pending") return { state };
   if (state.status === "expired") return { expired: { at: last.checkedAt }, state };
-  return { verification: { at: last.checkedAt, note: (last.observations?.trim() || last.url || "").slice(0, 500), status: state.status }, state };
+  if (state.status === "review_due") return { inReview: { at: last.checkedAt }, state };
+  return { verification: { at: last.checkedAt, note: (last.observations?.trim() || last.url || "").slice(0, 500), status: "verified" }, state };
+}
+
+// ---------------------------------------------------------------- suficiencia y coherencia
+
+export type EvidenceProblem = "not_checked" | "too_few" | "contradiction" | "level3_needs_exclusive" | "level2_needs_protocol";
+export const MIN_ANSWERED_FEATURES = 3;
+const SEPARATION: FeatureKey[] = ["separateArea", "separateUtensils", "dedicatedFryer", "separateStorage"];
+
+/**
+ * Problemas que impiden VERIFICAR con esta comprobación (vacío = puede verificar). Una comprobación parcial siempre se puede guardar:
+ * solo queda en el historial y no verifica. Las reglas son deliberadamente simples y las repite la base de datos (admin_record_evidence).
+ *  · debe ser una comprobación de SafeBite (no la declaración del local);
+ *  · al menos 3 características contestadas (sí/no);
+ *  · coherencia: cocina exclusiva «sí» no puede convivir con una separación «no»;
+ *  · lo que se presenta debe estar respaldado: nivel 3 exige cocina exclusiva «sí»; nivel 2 exige protocolo «sí» o ≥2 separaciones «sí».
+ */
+export function assessEvidence(rec: Pick<EvidenceRecord, "basis" | "features">, level: number): EvidenceProblem[] {
+  const out: EvidenceProblem[] = [];
+  const f = rec.features;
+  if (rec.basis !== "safebite_checked") out.push("not_checked");
+  if (FEATURE_KEYS.filter(k => f[k] === "yes" || f[k] === "no").length < MIN_ANSWERED_FEATURES) out.push("too_few");
+  if (f.exclusiveKitchen === "yes" && SEPARATION.some(k => f[k] === "no")) out.push("contradiction");
+  if (level === 3 && f.exclusiveKitchen !== "yes") out.push("level3_needs_exclusive");
+  if (level === 2 && !(f.crossContactProtocol === "yes" || SEPARATION.filter(k => f[k] === "yes").length >= 2)) out.push("level2_needs_protocol");
+  return out;
 }

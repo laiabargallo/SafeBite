@@ -51,7 +51,7 @@ export type PlaceRowWithEvidence = PlaceRow & { place_evidence?: EvidenceRow[] |
 export function toRestaurant(r: PlaceRowWithEvidence, now: Date, opts: ReviewOptions = {}): Restaurant {
   const evidence = (r.place_evidence ?? []).map(evidenceFromRow);
   const d = deriveVerification(
-    { evidence: r.verified ? evidence : [], legacy: verificationOf(r) ? { at: verificationOf(r)!.at, note: verificationOf(r)!.note } : undefined, needsReview: r.needs_review === true },
+    { level: r.level, evidence: r.verified ? evidence : [], legacy: verificationOf(r) ? { at: verificationOf(r)!.at, note: verificationOf(r)!.note } : undefined, needsReview: r.needs_review === true },
     now, opts,
   );
   const base: SourceKind = r.origin === "venue" ? "venue" : "community";
@@ -63,6 +63,7 @@ export function toRestaurant(r: PlaceRowWithEvidence, now: Date, opts: ReviewOpt
     sources: d.verification ? [base, "safebite"] : [base],
     verification: d.verification,
     expired: d.expired,
+    inReview: d.inReview,
     evidence,
     review: d.state,
     googlePlaceId: r.google_place_id ?? undefined,

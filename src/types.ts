@@ -17,6 +17,7 @@ export interface Restaurant {
   sources: SourceKind[]; // un local puede tener varias fuentes
   verification?: Verification; // solo existe si SafeBite lo ha comprobado y la comprobación sigue vigente
   expired?: { at: string }; // última comprobación ya caducada: historial, no cuenta como verificación
+  inReview?: { at: string }; // pendiente de nueva revisión: la comprobación anterior es historial, no cuenta como vigente
   evidence?: EvidenceRecord[]; // historial de evidencia (declarada por el local o comprobada por SafeBite)
   review?: ReviewState; // pendiente / verificado / pendiente de revisión / caducado
   notes: string;

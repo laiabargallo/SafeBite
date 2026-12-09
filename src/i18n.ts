@@ -201,6 +201,7 @@ const es = {
   "report.err.open_limit": "Tienes demasiados avisos pendientes de revisar.",
   "report.err.unavailable": "Los avisos aún no están disponibles.",
   "submit.duplicate": "Ese local ya está en SafeBite (mismo identificador de Google). Búscalo en la lista.",
+  "review.expiring": "caduca en {days} días",
 };
 export type Key = keyof typeof es;
 
@@ -397,6 +398,7 @@ const ca: Record<Key, string> = {
   "report.err.open_limit": "Tens massa avisos pendents de revisar.",
   "report.err.unavailable": "Els avisos encara no estan disponibles.",
   "submit.duplicate": "Aquest local ja és a SafeBite (mateix identificador de Google). Cerca'l a la llista.",
+  "review.expiring": "caduca d'aquí a {days} dies",
 };
 
 const en: Record<Key, string> = {
@@ -592,6 +594,7 @@ const en: Record<Key, string> = {
   "report.err.open_limit": "You have too many reports awaiting review.",
   "report.err.unavailable": "Reports are not available yet.",
   "submit.duplicate": "That venue is already on SafeBite (same Google identifier). Look for it in the list.",
+  "review.expiring": "expires in {days} days",
 };
 
 const fr: Record<Key, string> = {
@@ -787,6 +790,7 @@ const fr: Record<Key, string> = {
   "report.err.open_limit": "Trop de signalements en attente de traitement.",
   "report.err.unavailable": "Les signalements ne sont pas encore disponibles.",
   "submit.duplicate": "Cet établissement est déjà sur SafeBite (même identifiant Google). Cherchez-le dans la liste.",
+  "review.expiring": "expire dans {days} jours",
 };
 
 const DICT: Record<Lang, Record<Key, string>> = { es, ca, en, fr };

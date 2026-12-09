@@ -10,7 +10,7 @@ const place = (o: Partial<AdminPlace> = {}): AdminPlace => ({
   level: 1, notes: "", source_url: null, status: "approved", verified: false, ...o,
 });
 const check = (placeId: string, checkedAt: string, basis: EvidenceRecord["basis"] = "safebite_checked"): EvidenceRecord =>
-  ({ placeId, basis, source: "visit", checkedAt, observations: "Visita y carta revisada", features: emptyFeatures() });
+  ({ placeId, basis, source: "visit", checkedAt, observations: "Visita y carta revisada", features: { ...emptyFeatures(), separateArea: "yes", separateUtensils: "yes", dedicatedFryer: "no" } });
 
 describe("colas de verificación del panel", () => {
   it("separa pendientes, vigentes, por revisar y caducadas", () => {
@@ -31,6 +31,20 @@ describe("colas de verificación del panel", () => {
   it("needs_review lo marca un moderador y pasa a «por revisar»", () => {
     const p = place({ verified: true, needs_review: true });
     expect(reviewQueues([p], [check(p.id, "2026-05-20")], NOW, {}).due).toHaveLength(1);
+  });
+  it("una comprobación parcial no verifica ni cuenta como vigente en el panel", () => {
+    const p = place({ verified: true });
+    const partial: EvidenceRecord = { placeId: p.id, basis: "safebite_checked", source: "visit", checkedAt: "2026-05-20", observations: "Solo vi la cocina", features: { ...emptyFeatures(), separateArea: "yes" } };
+    const q = reviewQueues([p], [partial], NOW, {});
+    expect(q.verified).toHaveLength(0);
+    expect(q.pending).toHaveLength(1);
+  });
+  it("una verificación que caduca en ≤30 días sigue vigente pero aparece en «por revisar»", () => {
+    const p = place({ verified: true });
+    const q = reviewQueues([p], [check(p.id, "2025-12-20")], NOW, { reviewDays: 180, warnDays: 30 });
+    expect(q.due).toHaveLength(1);
+    expect(q.due[0].state.status).toBe("verified");
+    expect(q.verified).toHaveLength(0);
   });
   it("no mira locales pendientes ni rechazados", () => {
     const q = reviewQueues([place({ status: "pending" }), place({ status: "rejected" })], [], NOW, {});
