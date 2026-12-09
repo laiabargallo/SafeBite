@@ -121,7 +121,8 @@ export async function fetchGoogleInfo(r: Restaurant, lang: Lang): Promise<Google
 }
 
 
-export interface Candidate {
+export interface Signal { mentions: number; hundred: boolean }
+export interface Candidate extends Signal {
   gid: string;
   name: string;
   address: string;
@@ -130,7 +131,7 @@ export interface Candidate {
   mapsUri?: string;
   rating?: number;
   ratingCount?: number;
-  mentions: number;
+  shop: boolean;
   reviews: GoogleReview[];
 }
 
@@ -141,9 +142,16 @@ const QUERY: Record<Lang, string> = {
   fr: "restaurant sans gluten cœliaque",
 };
 
-/** Busca en Google Maps sitios cuyas reseñas hablan de gluten (una sola petición por pulsación). */
-export async function discoverGoogle(lat: number, lng: number, radiusM: number, lang: Lang, known: Restaurant[]): Promise<{ checked: number; found: Candidate[] }> {
-  const data = await call<{ places?: (PlaceDetails & { id: string; formattedAddress?: string; location?: { latitude: number; longitude: number } })[] }>(
+// Frases que indican que TODO el local es sin gluten (varios idiomas).
+const HUNDRED_RE = /100\s?%|cien por cien|toda la (carta|comida|cocina)|todo (el (men[uú]|producto|local|obrador)|es|lo que) .{0,20}sin gluten|todos los platos|carta (sin gluten|libre)|certificad|sin contaminaci|tot (és|el men[uú]|el producte)|toute la carte|tout est|everything is gluten|entire (menu|kitchen)|dedicated gluten|all (the )?(menu|food|dishes)/i;
+const SHOP_TYPES = ["bakery", "grocery_store", "store", "food_store", "supermarket", "market", "meal_takeaway", "confectionery", "dessert_shop"];
+
+type SearchPlace = PlaceDetails & { id: string; formattedAddress?: string; primaryType?: string; types?: string[]; location?: { latitude: number; longitude: number } };
+
+/** Busca en Google Maps sitios cuyas reseñas hablan de gluten (una sola petición por pulsación).
+ *  Devuelve candidatos nuevos y, para los locales ya conocidos, la señal de Google (id -> señal). */
+export async function discoverGoogle(lat: number, lng: number, radiusM: number, lang: Lang, known: Restaurant[]): Promise<{ checked: number; found: Candidate[]; matched: Record<string, Signal> }> {
+  const data = await call<{ places?: SearchPlace[] }>(
     `${BASE}/places:searchText`,
     {
       method: "POST",
@@ -154,14 +162,14 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
         locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: Math.min(radiusM, 50000) } },
       }),
     },
-    "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews",
+    "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews,places.primaryType,places.types",
   );
   const places = data.places ?? [];
   const found: Candidate[] = [];
+  const matched: Record<string, Signal> = {};
   for (const p of places) {
     if (!p.location) continue;
     const la = p.location.latitude, lo = p.location.longitude;
-    if (known.some(k => distM(k.lat, k.lng, la, lo) < 120)) continue; // ya está en OSM / en la lista
     const reviews = (p.reviews ?? []).map(v => ({
       author: v.authorAttribution?.displayName ?? "",
       authorUri: v.authorAttribution?.uri,
@@ -171,12 +179,18 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
     }));
     const hits = reviews.filter(v => mentionsGluten(v.text));
     if (hits.length === 0) continue;
+    const sig: Signal = { mentions: hits.length, hundred: hits.some(v => HUNDRED_RE.test(v.text)) };
+    const near = known.filter(k => distM(k.lat, k.lng, la, lo) < 120).sort((a, b) => distM(a.lat, a.lng, la, lo) - distM(b.lat, b.lng, la, lo))[0];
+    if (near) { matched[near.id] = sig; continue; }
+    const kinds = [p.primaryType, ...(p.types ?? [])].filter(Boolean) as string[];
+    const isRestaurant = kinds.some(k => k.includes("restaurant") || k === "cafe" || k === "bar");
     found.push({
       gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "", lat: la, lng: lo,
       mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount,
-      mentions: hits.length, reviews: hits,
+      shop: !isRestaurant && kinds.some(k => SHOP_TYPES.includes(k)),
+      reviews: hits, ...sig,
     });
   }
-  found.sort((a, b) => b.mentions - a.mentions);
-  return { checked: places.length, found };
+  found.sort((a, b) => Number(a.shop) - Number(b.shop) || Number(b.hundred) - Number(a.hundred) || b.mentions - a.mentions);
+  return { checked: places.length, found, matched };
 }

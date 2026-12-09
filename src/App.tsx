@@ -5,7 +5,7 @@ import "leaflet/dist/leaflet.css";
 import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
-import { discoverGoogle, googleEnabled, type Candidate } from "./google";
+import { discoverGoogle, googleEnabled, type Candidate, type Signal } from "./google";
 import { cloudEnabled, fetchApproved, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
 import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
@@ -63,6 +63,7 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [googleOn, setGoogleOn] = useState(false);
   const [cands, setCands] = useState<{ checked: number; found: Candidate[] }>();
+  const [signals, setSignals] = useState<Record<string, Signal>>({});
   const [discovering, setDiscovering] = useState(false);
   const [prefill, setPrefill] = useState<{ name: string; sourceUrl: string }>();
 
@@ -126,7 +127,8 @@ export default function App() {
     try {
       const res = await discoverGoogle(c.lat, c.lng, 15000, lang, items);
       setCands(res);
-      setStatus(res.found.length
+      setSignals(prev => ({ ...prev, ...res.matched }));
+      setStatus(res.found.length || Object.keys(res.matched).length
         ? { k: "g.found", v: { n: res.found.length, m: res.checked } }
         : { k: "g.none", v: { m: res.checked } });
     } catch (err) {
@@ -301,11 +303,13 @@ export default function App() {
               {cands.found.map(c => (
                 <div key={c.gid} className="card cand">
                   <h3>{c.name}</h3>
+                  {c.hundred && <span className="gsig">✔ {t("g.hundred")}</span>}
+                  {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
                   <span className="muted">{c.address}{c.rating != null && ` · ★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}`}</span>
                   <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>
                   {c.reviews.slice(0, 2).map((v, i) => (
                     <blockquote key={i} className="greview">
-                      <p><Highlight text={v.text} /></p>
+                      <p className="clamp" onClick={e => e.currentTarget.classList.toggle("clamp")}><Highlight text={v.text} /></p>
                       <small>
                         {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
                         {v.authorUri ? <a href={v.authorUri} target="_blank" rel="noreferrer">{v.author}</a> : v.author}
@@ -334,6 +338,7 @@ export default function App() {
             <div key={r.id} className={"card" + (r.id === selId ? " sel" : "")} onClick={() => setSelId(r.id)}>
               <h3>{r.name} {r.verified && "✔"}</h3>
               <Badge level={r.level} />
+              {signals[r.id] && <span className="gsig">{signals[r.id].hundred ? "✔ " + t("g.hundred") + " · " : "✔ "}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
               <span className="muted">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</span>
               {r.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{r.notes}</p>}
               <p className="muted" style={{ margin: "6px 0 0", fontSize: ".75rem" }}>
