@@ -294,11 +294,20 @@ export default function App() {
     }
   }
 
-  const counts = useMemo(() => ({
-    1: items.length,
-    2: items.filter(r => r.level >= 2).length,
-    3: items.filter(r => r.level >= 3).length,
-  }), [items]);
+  // Places found through reviews count like any other: 100% signals = top level, any gluten mention = middle.
+  const candLevel = (c: Candidate): number => (c.hundred ? 3 : c.mentions > 0 && !c.warn ? 2 : 1);
+  const counts = useMemo(() => {
+    const cf = cands?.found ?? [];
+    return {
+      1: items.length + cf.length,
+      2: items.filter(r => r.level >= 2).length + cf.filter(c => candLevel(c) >= 2).length,
+      3: items.filter(r => r.level >= 3).length + cf.filter(c => candLevel(c) >= 3).length,
+    };
+  }, [items, cands]);
+  const shownCands = useMemo(
+    () => (cands?.found ?? []).filter(c => candLevel(c) >= minLevel && !onlyVerified),
+    [cands, minLevel, onlyVerified],
+  );
 
   const filtered = useMemo(
     () => items.filter(r =>
@@ -487,10 +496,10 @@ export default function App() {
           )}
           {discovering && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.discovering")}</p>}
           {discErr && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.error", { detail: discErr })}</p>}
-          {cands && cands.found.length > 0 && (
+          {shownCands.length > 0 && (
             <>
-              <h3 className="section-title"><GIcon /> {t("g.candTitle")} · {cands.found.length}</h3>
-              {cands.found.map(c => {
+              <h3 className="section-title"><GIcon /> {t("g.candTitle")} · {shownCands.length}</h3>
+              {shownCands.map(c => {
                 const sel = selId === c.gid;
                 const pf = proposalFrom(c, lang);
                 return (
@@ -586,7 +595,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (
@@ -608,7 +617,7 @@ export default function App() {
         </section>
       </main>
       <button className="btn view-toggle" onClick={() => setView(v => (v === "map" ? "list" : "map"))}>
-        <Icon name={view === "map" ? "list" : "map"} size={16} />{view === "map" ? `${t("view.list")} · ${filtered.length + (cands?.found.length ?? 0)}` : t("view.map")}
+        <Icon name={view === "map" ? "list" : "map"} size={16} />{view === "map" ? `${t("view.list")} · ${filtered.length + shownCands.length}` : t("view.map")}
       </button>
 
       {adminOpen && admin && <Admin onClose={() => setAdminOpen(false)} onChanged={() => { void reloadCloud(); void refreshAdmin(); }} />}
