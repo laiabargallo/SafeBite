@@ -141,11 +141,13 @@ const SHOP_TYPES = ["bakery", "grocery_store", "store", "food_store", "supermark
 
 type SearchPlace = PlaceDetails & { id: string; formattedAddress?: string; primaryType?: string; types?: string[]; location?: { latitude: number; longitude: number } };
 
+// La primera consulta es la misma que haría una persona en Google Maps: solo "gluten".
+// Google ordena por las reseñas que lo mencionan, así que sus resultados se aceptan aunque las 5 reseñas visibles no lo digan.
 const QUERIES: Record<Lang, string[]> = {
-  es: ["restaurante sin gluten celíacos", "100% sin gluten", "gluten free restaurant"],
-  ca: ["restaurant sense gluten celíacs", "100% sense gluten", "gluten free restaurant"],
-  en: ["gluten free restaurant coeliac", "100% gluten free", "celiac safe restaurant"],
-  fr: ["restaurant sans gluten cœliaque", "100% sans gluten", "gluten free restaurant"],
+  es: ["gluten", "sin gluten celíacos", "100% sin gluten"],
+  ca: ["gluten", "sense gluten celíacs", "100% sense gluten"],
+  en: ["gluten", "gluten free coeliac", "100% gluten free"],
+  fr: ["gluten", "sans gluten cœliaque", "100% sans gluten"],
 };
 const NAME_RE = /gluten|glutin|c[eé]l[ií]a|coeliac|celiac/i;
 const MASK = "nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews,places.primaryType,places.types";
@@ -190,6 +192,7 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
   if (ok.length === 0) throw (settled[0] as PromiseRejectedResult).reason;
   const byId = new Map<string, SearchPlace>();
   for (const r of ok) for (const p of r.value) if (!byId.has(p.id)) byId.set(p.id, p);
+  const viaGluten = new Set((settled[0].status === "fulfilled" ? settled[0].value : []).map(p => p.id));
   const places = [...byId.values()];
   const found: Candidate[] = [];
   const matched: Record<string, Signal> = {};
@@ -206,8 +209,10 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
     }));
     const hits = reviews.filter(v => mentionsGluten(v.text));
     const nameSays = NAME_RE.test(p.displayName?.text ?? "");
-    // Google lo ha devuelto por "gluten": aceptamos reseñas con la palabra o un nombre que lo dice.
-    if (hits.length === 0 && !nameSays) continue;
+    const kinds0 = [p.primaryType, ...(p.types ?? [])].filter(Boolean) as string[];
+    const food = kinds0.some(k => /restaurant|cafe|bar|bakery|food|pizza|meal|dessert|confectionery/.test(k));
+    // Se acepta si las reseñas visibles lo dicen, si el nombre lo dice, o si Google lo devolvió para "gluten" y es un local de comida.
+    if (hits.length === 0 && !nameSays && !(viaGluten.has(p.id) && food)) continue;
     const sig: Signal = { mentions: hits.length, hundred: nameSays || hits.some(v => HUNDRED_RE.test(v.text)) };
     const near = known.filter(k => distM(k.lat, k.lng, la, lo) < 120).sort((a, b) => distM(a.lat, a.lng, la, lo) - distM(b.lat, b.lng, la, lo))[0];
     if (near) { matched[near.id] = sig; continue; }
