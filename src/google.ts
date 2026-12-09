@@ -151,6 +151,12 @@ const NAME_RE = /gluten|glutin|c[eé]l[ií]a|coeliac|celiac/i;
 const MASK = "nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews,places.primaryType,places.types";
 const discoverCache = new Map<string, { checked: number; found: Candidate[]; matched: Record<string, Signal> }>();
 
+// Text Search solo admite restricción rectangular: la zona queda limitada de verdad (no solo "preferida").
+function rect(lat: number, lng: number, r: number) {
+  const dLat = r / 111320, dLng = r / (111320 * Math.cos((lat * Math.PI) / 180));
+  return { rectangle: { low: { latitude: lat - dLat, longitude: lng - dLng }, high: { latitude: lat + dLat, longitude: lng + dLng } } };
+}
+
 async function searchPages(query: string, lat: number, lng: number, radiusM: number, lang: Lang): Promise<SearchPlace[]> {
   const out: SearchPlace[] = [];
   let token: string | undefined;
@@ -161,7 +167,7 @@ async function searchPages(query: string, lat: number, lng: number, radiusM: num
         method: "POST",
         body: JSON.stringify({
           textQuery: query, languageCode: lang, pageSize: 20, pageToken: token,
-          locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: Math.min(Math.max(radiusM, 1000), 50000) } },
+          locationRestriction: rect(lat, lng, Math.min(Math.max(radiusM, 1000), 50000)),
         }),
       },
       MASK,
@@ -190,6 +196,7 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
   for (const p of places) {
     if (!p.location) continue;
     const la = p.location.latitude, lo = p.location.longitude;
+    if (distM(lat, lng, la, lo) > radiusM * 1.05) continue; // por si Google devuelve algo fuera
     const reviews = (p.reviews ?? []).map(v => ({
       author: v.authorAttribution?.displayName ?? "",
       authorUri: v.authorAttribution?.uri,
