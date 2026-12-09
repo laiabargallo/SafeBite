@@ -16,10 +16,17 @@ interface OsmElement {
 }
 
 export function buildQuery(lat: number, lng: number, radiusM: number): string {
-  return `[out:json][timeout:20];
-nwr(around:${radiusM},${lat},${lng})["diet:gluten_free"~"^(yes|only)$"]["amenity"~"^(restaurant|cafe|fast_food|bar|pub|ice_cream|biergarten|food_court)$"];
-out center tags 200;`;
+  // Coincidencias exactas de etiqueta (más rápidas que una expresión regular).
+  // El tipo de local (restaurante, bar…) se filtra después, en el navegador.
+  return `[out:json][timeout:50];
+(
+  nwr["diet:gluten_free"="only"]["amenity"](around:${radiusM},${lat},${lng});
+  nwr["diet:gluten_free"="yes"]["amenity"](around:${radiusM},${lat},${lng});
+);
+out center tags 300;`;
 }
+
+const FOOD_AMENITIES = new Set(["restaurant", "cafe", "fast_food", "bar", "pub", "ice_cream", "biergarten", "food_court"]);
 
 // diet:gluten_free=only -> 100% sin gluten (3). =yes -> tiene opciones (1).
 // OSM no distingue "protocolo" (2): eso lo aportará la verificación de la comunidad.
@@ -29,7 +36,7 @@ export function parseElements(elements: OsmElement[]): Restaurant[] {
     const t = el.tags ?? {};
     const lat = el.lat ?? el.center?.lat;
     const lng = el.lon ?? el.center?.lon;
-    if (lat == null || lng == null || !t.name) continue;
+    if (lat == null || lng == null || !t.name || !FOOD_AMENITIES.has(t.amenity)) continue;
     const level: SafetyLevel = t["diet:gluten_free"] === "only" ? 3 : 1;
     const street = [t["addr:street"], t["addr:housenumber"]].filter(Boolean).join(" ");
     out.push({
@@ -50,10 +57,37 @@ export function parseElements(elements: OsmElement[]): Restaurant[] {
   return out;
 }
 
-const TIMEOUT_MS = 20000;
+const TIMEOUT_MS = 55000;
+const CACHE_HOURS = 24;
+
+function cacheKey(lat: number, lng: number, radiusM: number) {
+  return `safebite:osm:${lat.toFixed(2)}:${lng.toFixed(2)}:${radiusM}`;
+}
+
+function readCache(key: string): Restaurant[] | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const { t, data } = JSON.parse(raw) as { t: number; data: Restaurant[] };
+    return Date.now() - t < CACHE_HOURS * 3600_000 ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCache(key: string, data: Restaurant[]) {
+  try {
+    localStorage.setItem(key, JSON.stringify({ t: Date.now(), data }));
+  } catch {
+    /* sin espacio o sin almacenamiento: no pasa nada */
+  }
+}
 
 // Pregunta a todos los servidores a la vez y se queda con el primero que responda bien.
 export async function searchGlutenFree(lat: number, lng: number, radiusM: number): Promise<Restaurant[]> {
+  const key = cacheKey(lat, lng, radiusM);
+  const cached = readCache(key);
+  if (cached) return cached;
   const body = new URLSearchParams({ data: buildQuery(lat, lng, radiusM) });
   const controllers = ENDPOINTS.map(() => new AbortController());
   const attempts = ENDPOINTS.map(async (url, i) => {
@@ -73,6 +107,7 @@ export async function searchGlutenFree(lat: number, lng: number, radiusM: number
   try {
     const result = await Promise.any(attempts);
     controllers.forEach(c => c.abort());
+    writeCache(key, result);
     return result;
   } catch (e) {
     const errs = e instanceof AggregateError ? e.errors.map(x => (x as Error).message).join(" | ") : String(e);
