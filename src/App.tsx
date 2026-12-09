@@ -56,18 +56,29 @@ export default function App() {
 
   async function load(lat: number, lng: number, fly: boolean) {
     setLoading(true);
-    setStatus("Buscando restaurantes sin gluten…");
     try {
       if (fly) mapRef.current?.setView([lat, lng], 14);
-      const found = await searchGlutenFree(lat, lng, 3000);
+      let found: Restaurant[] = [];
+      let usedKm = 0;
+      for (const km of [3, 10, 30]) {
+        setStatus(`Buscando restaurantes sin gluten en ${km} km…`);
+        found = await searchGlutenFree(lat, lng, km * 1000);
+        usedKm = km;
+        if (found.length > 0) break;
+      }
       setItems(prev => {
         const mine = prev.filter(r => !r.id.startsWith("osm-"));
         const ids = new Set(mine.map(r => r.id));
         return [...mine, ...found.filter(r => !ids.has(r.id))];
       });
-      setStatus(found.length ? `${found.length} sitios en 3 km.` : "No hay datos aquí todavía. Prueba «Buscar en esta zona» más lejos o propón un local.");
+      if (found.length > 0) {
+        setStatus(`${found.length} sitios en ${usedKm} km (datos de OpenStreetMap).`);
+        if (usedKm > 3) mapRef.current?.setZoom(usedKm === 10 ? 12 : 10);
+      } else {
+        setStatus("OpenStreetMap no tiene ningún local sin gluten marcado en 30 km. Es falta de datos, no un error: puedes proponer uno con «+ Proponer».");
+      }
     } catch (e) {
-      setStatus(String(e instanceof Error ? e.message : e));
+      setStatus("Error al consultar OpenStreetMap: " + (e instanceof Error ? e.message : String(e)));
     } finally {
       setLoading(false);
     }
