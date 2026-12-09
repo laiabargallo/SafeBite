@@ -5,13 +5,14 @@ import { EVIDENCE_PROBLEM_TEXT } from "./admin/labels";
 import { duplicatePairs, openReports, reviewQueues } from "./admin/logic";
 import { type Ctx } from "./admin/ui";
 import Proposals from "./admin/Proposals";
+import Usage from "./admin/Usage";
 import EvidenceForm from "./admin/EvidenceForm";
 import Incidents from "./admin/Incidents";
 import Expiry from "./admin/Expiry";
 import History from "./admin/History";
 import Duplicates from "./admin/Duplicates";
 
-type Tab = "proposals" | "evidence" | "incidents" | "expiry" | "history" | "duplicates";
+type Tab = "proposals" | "evidence" | "incidents" | "expiry" | "history" | "duplicates" | "usage";
 
 /** Panel de moderación: solo se muestra a la persona administradora (y la base de datos lo exige con RLS). Está en español: es una herramienta interna. */
 /** Traduce los errores de las RPC de moderación a mensajes legibles. */
@@ -74,7 +75,7 @@ export default function Admin({ onClose, onChanged }: { onClose: () => void; onC
   };
   const TABS: { k: Tab; label: string }[] = [
     { k: "proposals", label: "Propuestas" }, { k: "evidence", label: "Evidencia" }, { k: "incidents", label: "Incidencias" },
-    { k: "expiry", label: "Caducidades" }, { k: "history", label: "Historial" }, { k: "duplicates", label: "Duplicados" },
+    { k: "expiry", label: "Caducidades" }, { k: "history", label: "Historial" }, { k: "duplicates", label: "Duplicados" }, { k: "usage", label: "Consumo y costes" },
   ];
 
   return (
@@ -95,6 +96,7 @@ export default function Admin({ onClose, onChanged }: { onClose: () => void; onC
       {tab === "expiry" && <Expiry c={c} />}
       {tab === "history" && <History c={c} />}
       {tab === "duplicates" && <Duplicates c={c} />}
+      {tab === "usage" && <Usage />}
     </dialog>
   );
 }

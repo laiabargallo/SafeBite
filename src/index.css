@@ -285,3 +285,13 @@ dialog textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8
 .lbl.inline { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-weight: 500; }
 .histrow { margin: 4px 0; font-size: .8rem; }
 .admin-card .formerr { padding-left: 18px; }
+
+/* Panel «Consumo y costes» (administración) */
+.usage-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; margin: 8px 0; }
+.usage-kpis b { font-size: 1.3rem; }
+.usage-wrap { overflow-x: auto; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+.usage-table th, .usage-table td { text-align: left; padding: 5px 8px; border-bottom: 1px solid color-mix(in srgb, var(--ink) 15%, transparent); white-space: nowrap; }
+.usage-table .bar { display: inline-block; width: 70px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 12%, white); vertical-align: middle; overflow: hidden; }
+.usage-table .bar i { display: block; height: 100%; background: var(--ink); }
+.usage-table .bar i.hot { background: #c23b22; }
