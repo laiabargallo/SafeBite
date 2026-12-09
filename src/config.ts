@@ -8,4 +8,4 @@ export const SUPABASE_KEY: string = import.meta.env.VITE_SUPABASE_KEY || "sb_pub
 // Clave de Google Places API (New). Debe estar RESTRINGIDA por referente HTTP a la web
 // (https://laiabargallo.github.io/*) y solo a "Places API (New)", con tope diario de gasto.
 // Mientras esté vacía, el botón «Qué dice Google sobre gluten» no aparece.
-export const GOOGLE_PLACES_KEY: string = import.meta.env.VITE_GOOGLE_PLACES_KEY || "";
+export const GOOGLE_PLACES_KEY: string = import.meta.env.VITE_GOOGLE_PLACES_KEY || "AIzaSyDjSjtBOPBiRpw3otUf6UzBT456Li1axbs";
