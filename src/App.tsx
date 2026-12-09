@@ -1,0 +1,169 @@
+import { useMemo, useRef, useState } from "react";
+import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
+import type { Map as LeafletMap } from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { searchGlutenFree } from "./osm";
+import { LEVEL_INFO, type Restaurant, type SafetyLevel } from "./types";
+
+function FlyTo({ r }: { r?: Restaurant }) {
+  const map = useMap();
+  if (r) map.flyTo([r.lat, r.lng], 16, { duration: 0.6 });
+  return null;
+}
+
+function GrabMap({ mapRef }: { mapRef: React.MutableRefObject<LeafletMap | null> }) {
+  mapRef.current = useMap();
+  return null;
+}
+
+function Badge({ level }: { level: SafetyLevel }) {
+  return <span className="badge" style={{ background: LEVEL_INFO[level].color }}>{LEVEL_INFO[level].label}</span>;
+}
+
+export default function App() {
+  const [items, setItems] = useState<Restaurant[]>([]);
+  const mapRef = useRef<LeafletMap | null>(null);
+  const [status, setStatus] = useState<string>("Pulsa «Cerca de mí» para empezar.");
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [minLevel, setMinLevel] = useState<SafetyLevel>(1);
+  const [onlyVerified, setOnlyVerified] = useState(false);
+  const [selId, setSelId] = useState<string>();
+  const [adding, setAdding] = useState(false);
+
+  const filtered = useMemo(
+    () => items.filter(r =>
+      r.level >= minLevel &&
+      (!onlyVerified || r.verified) &&
+      (r.name + r.cuisine + r.city).toLowerCase().includes(query.toLowerCase())),
+    [items, query, minLevel, onlyVerified],
+  );
+  const selected = items.find(r => r.id === selId);
+
+  async function load(lat: number, lng: number, fly: boolean) {
+    setLoading(true);
+    setStatus("Buscando restaurantes sin gluten…");
+    try {
+      if (fly) mapRef.current?.setView([lat, lng], 14);
+      const found = await searchGlutenFree(lat, lng, 3000);
+      setItems(prev => {
+        const mine = prev.filter(r => !r.id.startsWith("osm-"));
+        const ids = new Set(mine.map(r => r.id));
+        return [...mine, ...found.filter(r => !ids.has(r.id))];
+      });
+      setStatus(found.length ? `${found.length} sitios en 3 km.` : "No hay datos aquí todavía. Prueba «Buscar en esta zona» más lejos o propón un local.");
+    } catch (e) {
+      setStatus(String(e instanceof Error ? e.message : e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function nearMe() {
+    if (!navigator.geolocation) return setStatus("Tu navegador no permite geolocalización.");
+    setStatus("Obteniendo tu ubicación…");
+    navigator.geolocation.getCurrentPosition(
+      pos => load(pos.coords.latitude, pos.coords.longitude, true),
+      () => setStatus("No pude obtener tu ubicación. Mueve el mapa y usa «Buscar en esta zona»."),
+      { enableHighAccuracy: false, timeout: 10000 },
+    );
+  }
+
+  function searchHere() {
+    const c = mapRef.current?.getCenter();
+    if (c) load(c.lat, c.lng, false);
+  }
+
+  function addRestaurant(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const r: Restaurant = {
+      id: crypto.randomUUID(),
+      name: String(f.get("name")),
+      city: String(f.get("city")),
+      address: String(f.get("address")),
+      lat: Number(f.get("lat")),
+      lng: Number(f.get("lng")),
+      cuisine: String(f.get("cuisine")),
+      level: Number(f.get("level")) as SafetyLevel,
+      verified: false, // las propuestas nuevas nunca nacen verificadas
+      notes: String(f.get("notes")),
+    };
+    setItems(prev => [r, ...prev]);
+    setAdding(false);
+    setSelId(r.id);
+  }
+
+  return (
+    <>
+      <header>
+        <h1>🌾 SafeBite <small>Restaurantes sin gluten</small></h1>
+        <button className="add-btn" onClick={() => setAdding(true)}>+ Proponer</button>
+      </header>
+      <div className="disclaimer">Información orientativa. Confirma siempre con el restaurante antes de comer.</div>
+      <div className="filters">
+        <button className="chip on" disabled={loading} onClick={nearMe}>📍 Cerca de mí</button>
+        <button className="chip" disabled={loading} onClick={searchHere}>🔍 Buscar en esta zona</button>
+        <input type="search" placeholder="Buscar nombre, cocina, ciudad…" value={query} onChange={e => setQuery(e.target.value)} />
+        {([1, 2, 3] as SafetyLevel[]).map(l => (
+          <button key={l} className={"chip" + (minLevel === l ? " on" : "")} onClick={() => setMinLevel(l)}>
+            {l === 1 ? "Todos" : l === 2 ? "Protocolo+" : "100% sin gluten"}
+          </button>
+        ))}
+        <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}>✔ Verificados</button>
+      </div>
+      <div className="status">{status}</div>
+      <main>
+        <section className="list">
+          {filtered.length === 0 && items.length > 0 && <p className="muted">Sin resultados con estos filtros.</p>}
+          {filtered.map(r => (
+            <div key={r.id} className={"card" + (r.id === selId ? " sel" : "")} onClick={() => setSelId(r.id)}>
+              <h3>{r.name} {r.verified && "✔"}</h3>
+              <Badge level={r.level} />
+              <span className="muted">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</span>
+              <p className="muted" style={{ margin: "6px 0 0" }}>{r.notes}</p>
+            </div>
+          ))}
+        </section>
+        <section className="map">
+          <MapContainer center={[41.3874, 2.1686]} zoom={13} style={{ height: "100%" }}>
+            <TileLayer attribution='&copy; OpenStreetMap' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            <GrabMap mapRef={mapRef} />
+            <FlyTo r={selected} />
+            {filtered.map(r => (
+              <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={r.id === selId ? 12 : 9}
+                pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_INFO[r.level].color, fillOpacity: 1 }}
+                eventHandlers={{ click: () => setSelId(r.id) }}>
+                <Popup><b>{r.name}</b><br />{LEVEL_INFO[r.level].desc}<br />{r.address}</Popup>
+              </CircleMarker>
+            ))}
+          </MapContainer>
+        </section>
+      </main>
+
+      {adding && (
+        <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setAdding(false)}>
+          <form onSubmit={addRestaurant}>
+            <h3 style={{ margin: 0 }}>Proponer restaurante</h3>
+            <input name="name" placeholder="Nombre" required />
+            <input name="city" placeholder="Ciudad" required />
+            <input name="address" placeholder="Dirección" required />
+            <input name="cuisine" placeholder="Tipo de cocina" required />
+            <div className="row">
+              <input name="lat" type="number" step="any" placeholder="Latitud" required defaultValue="41.3874" />
+              <input name="lng" type="number" step="any" placeholder="Longitud" required defaultValue="2.1686" />
+            </div>
+            <select name="level" defaultValue="1">
+              {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{LEVEL_INFO[l].label}</option>)}
+            </select>
+            <textarea name="notes" placeholder="¿Qué te consta? (cocina separada, freidora, etc.)" rows={3} />
+            <div className="row">
+              <button type="button" className="secondary" onClick={() => setAdding(false)}>Cancelar</button>
+              <button className="primary">Añadir</button>
+            </div>
+          </form>
+        </dialog>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,31 @@
+:root { font-family: system-ui, sans-serif; color: #1c1c1e; --brand: #2f8f5b; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+#root { height: 100dvh; display: flex; flex-direction: column; }
+header { padding: 10px 14px; background: var(--brand); color: #fff; display: flex; justify-content: space-between; align-items: center; }
+header h1 { font-size: 1.1rem; margin: 0; }
+button { cursor: pointer; font: inherit; }
+.add-btn { background: #fff; color: var(--brand); border: 0; border-radius: 8px; padding: 6px 12px; font-weight: 600; }
+.filters { display: flex; gap: 6px; padding: 8px 12px; flex-wrap: wrap; border-bottom: 1px solid #ddd; align-items: center; }
+.chip { border: 1px solid #bbb; background: #fff; border-radius: 999px; padding: 4px 10px; font-size: .85rem; }
+.chip.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.filters input[type=search] { flex: 1; min-width: 140px; padding: 6px 10px; border: 1px solid #bbb; border-radius: 8px; }
+main { flex: 1; display: grid; grid-template-columns: 1fr; grid-template-rows: 45% 55%; min-height: 0; }
+@media (min-width: 800px) { main { grid-template-columns: 380px 1fr; grid-template-rows: 1fr; } .list { order: 0 } }
+.list { overflow-y: auto; padding: 8px 12px; }
+.map { min-height: 0; }
+.card { border: 1px solid #ddd; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; background: #fff; cursor: pointer; }
+.card.sel { border-color: var(--brand); box-shadow: 0 0 0 2px #2f8f5b33; }
+.card h3 { margin: 0 0 4px; font-size: 1rem; }
+.badge { display: inline-block; color: #fff; border-radius: 6px; padding: 1px 8px; font-size: .75rem; margin-right: 6px; }
+.muted { color: #666; font-size: .85rem; }
+.disclaimer { font-size: .75rem; color: #8a5a00; background: #fff6df; padding: 6px 12px; }
+dialog { border: 0; border-radius: 12px; padding: 16px; max-width: 420px; width: 92vw; }
+dialog::backdrop { background: #0006; }
+form { display: grid; gap: 8px; }
+form input, form select, form textarea { padding: 8px; border: 1px solid #bbb; border-radius: 8px; font: inherit; }
+form .row { display: flex; gap: 8px; justify-content: flex-end; }
+form .primary { background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; }
+form .secondary { background: #eee; border: 0; border-radius: 8px; padding: 8px 14px; }
+.status { padding: 4px 12px; font-size: .8rem; color: #555; background: #f4f4f4; }
+header h1 small { font-weight: 400; font-size: .75rem; opacity: .9; margin-left: 6px; }
