@@ -67,6 +67,26 @@ export async function signIn(email: string) {
   if (error) throw new Error(error.message);
 }
 
+/** ¿Qué formas de entrar están activadas en Supabase? (así el botón de Google solo sale si funciona) */
+export async function providers(): Promise<{ google: boolean }> {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: SUPABASE_KEY } });
+    const d = (await res.json()) as { external?: { google?: boolean } };
+    return { google: Boolean(d.external?.google) };
+  } catch {
+    return { google: false };
+  }
+}
+
+export async function signInGoogle() {
+  const c = await client();
+  const { error } = await c.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: location.origin + location.pathname },
+  });
+  if (error) throw new Error(error.message);
+}
+
 export async function signOut() {
   const c = await client();
   await c.auth.signOut();

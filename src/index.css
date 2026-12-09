@@ -45,3 +45,6 @@ header { flex-wrap: wrap; gap: 6px; }
 form input, form select, form textarea { width: 100%; min-width: 0; }
 form .row input { flex: 1; }
 form button:disabled { opacity: .6; }
+.google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; background: #fff; color: #1c1c1e; border: 1px solid #bbb; border-radius: 8px; padding: 10px 14px; font-weight: 600; }
+.or { display: flex; align-items: center; gap: 10px; color: #888; font-size: .8rem; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid #ddd; }
