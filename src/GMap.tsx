@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GOOGLE_PLACES_KEY } from "./config";
 import { LEVEL_COLOR, type Restaurant } from "./types";
 import type { Candidate } from "./google";
@@ -52,10 +52,17 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
   const map = useRef<google.maps.Map | null>(null);
   const info = useRef<google.maps.InfoWindow | null>(null);
   const markers = useRef<google.maps.Marker[]>([]);
+  const [ready, setReady] = useState(false);
+  const failRef = useRef(onFail);
+  failRef.current = onFail;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const selectRef = useRef(onSelect);
+  selectRef.current = onSelect;
 
   useEffect(() => {
     let dead = false;
-    const fail = () => { if (!dead) onFail(); };
+    const fail = () => { if (!dead) failRef.current(); };
     window.addEventListener("gm-auth-fail", fail); // la clave/API no permite Maps JavaScript: volvemos al mapa de OpenStreetMap
     loadGoogleMaps().then(async () => {
       const { Map } = (await google.maps.importLibrary("maps")) as google.maps.MapsLibrary;
@@ -74,14 +81,15 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
         setView: (lat, lng, z) => { m.setCenter({ lat, lng }); m.setZoom(z); },
         setZoom: z => m.setZoom(z),
       };
-    }).catch(() => { if (!dead) onFail(); });
+      setReady(true);
+    }).catch(() => fail());
     return () => { dead = true; window.removeEventListener("gm-auth-fail", fail); };
-  }, [ctl, onFail]);
+  }, [ctl]); // se crea UNA sola vez: recrearlo reiniciaba el mapa y borraba las chinchetas
 
   // Chinchetas: restaurantes (por nivel) y descubiertos en reseñas de Google (discontinuo)
   useEffect(() => {
     const m = map.current;
-    if (!m) return;
+    if (!m || !ready) return;
     markers.current.forEach(x => x.setMap(null));
     markers.current = [];
     const add = (lat: number, lng: number, color: string, scale: number, dashed: boolean, content: HTMLElement, click?: () => void) => {
@@ -94,18 +102,18 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
     };
     for (const r of items) {
       add(r.lat, r.lng, LEVEL_COLOR[r.level], r.id === selId ? 11 : 8, false,
-        popup([r.name, t(`level.${r.level}.desc` as never), r.address || t("noAddress")]), () => onSelect(r.id));
+        popup([r.name, t(`level.${r.level}.desc` as never), r.address || t("noAddress")]), () => selectRef.current(r.id));
     }
     for (const c of cands) {
       add(c.lat, c.lng, c.hundred ? "#2e7d32" : "#757575", 8, true,
         popup([c.name, t("g.candTitle"), c.address, ...(c.mapsUri ? [{ href: c.mapsUri, text: t("g.open") + " ↗" }] : [])]));
     }
-  }, [items, cands, selId, onSelect]);
+  }, [items, cands, selId, ready]);
 
   useEffect(() => {
-    const r = items.find(x => x.id === selId);
+    const r = itemsRef.current.find(x => x.id === selId);
     if (r && map.current) { map.current.panTo({ lat: r.lat, lng: r.lng }); if ((map.current.getZoom() ?? 0) < 15) map.current.setZoom(16); }
-  }, [selId, items]);
+  }, [selId, ready]); // solo al elegir un sitio, no cada vez que cambia la lista
 
   return <div ref={el} style={{ height: "100%", width: "100%" }} />;
 }
