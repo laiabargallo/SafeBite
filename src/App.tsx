@@ -8,7 +8,6 @@ import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
 import { discoverGoogle, googleEnabled, type Candidate, type Signal } from "./google";
 import { cloudEnabled, fetchApproved, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
-import { GOOGLE_ON_MAP } from "./config";
 import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
 
 type Status = { k: Key; v?: Vars };
@@ -361,7 +360,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={GOOGLE_ON_MAP ? cands?.found ?? [] : []} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={cands?.found ?? []} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (
@@ -374,14 +373,6 @@ export default function App() {
                   pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_COLOR[r.level], fillOpacity: 1 }}
                   eventHandlers={{ click: () => setSelId(r.id) }}>
                   <Popup><b>{r.name}</b><br />{t(`level.${r.level}.desc` as Key)}<br />{r.address || t("noAddress")}<br /><small>{t(`source.${r.source}` as Key)}</small></Popup>
-                </CircleMarker>
-              ))}
-              {GOOGLE_ON_MAP && cands?.found.map(c => (
-                <CircleMarker key={c.gid} center={[c.lat, c.lng]} radius={8}
-                  pathOptions={{ color: "#fff", weight: 2, fillColor: c.hundred ? "#2e7d32" : "#757575", fillOpacity: 0.95, dashArray: "3" }}>
-                  <Popup><b>{c.name}</b><br />{t("g.candTitle")}<br />{c.address}<br />
-                    {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}<br />
-                    <small><GIcon /> {t("g.attrib")}</small></Popup>
                 </CircleMarker>
               ))}
             </MapContainer>

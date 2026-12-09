@@ -10,6 +10,6 @@ export const SUPABASE_KEY: string = import.meta.env.VITE_SUPABASE_KEY || "sb_pub
 // Mientras esté vacía, el botón «Qué dice Google sobre gluten» no aparece.
 export const GOOGLE_PLACES_KEY: string = import.meta.env.VITE_GOOGLE_PLACES_KEY || "AIzaSyDjSjtBOPBiRpw3otUf6UzBT456Li1axbs";
 
-// Pinta en el mapa los sitios descubiertos en Google. OJO: las condiciones de Google Maps Platform pueden
-// prohibir mostrar datos de Places sobre un mapa que no sea de Google. Revisar antes del lanzamiento público.
-export const GOOGLE_ON_MAP = true;
+// IMPORTANTE (Google Maps Platform Service Specific Terms, sección 15.2): el contenido de Places API
+// NO puede usarse junto a un mapa que no sea de Google. Por eso los sitios descubiertos en Google solo
+// se dibujan en el mapa de Google (GMap.tsx); con el mapa de OpenStreetMap salen solo en la lista (15.1).
