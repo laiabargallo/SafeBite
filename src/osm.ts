@@ -16,7 +16,7 @@ interface OsmElement {
 }
 
 export function buildQuery(lat: number, lng: number, radiusM: number): string {
-  return `[out:json][timeout:25];
+  return `[out:json][timeout:20];
 nwr(around:${radiusM},${lat},${lng})["diet:gluten_free"~"^(yes|only)$"]["amenity"~"^(restaurant|cafe|fast_food|bar|pub|ice_cream|biergarten|food_court)$"];
 out center tags 200;`;
 }
@@ -48,18 +48,32 @@ export function parseElements(elements: OsmElement[]): Restaurant[] {
   return out;
 }
 
+const TIMEOUT_MS = 20000;
+
+// Pregunta a todos los servidores a la vez y se queda con el primero que responda bien.
 export async function searchGlutenFree(lat: number, lng: number, radiusM: number): Promise<Restaurant[]> {
   const body = new URLSearchParams({ data: buildQuery(lat, lng, radiusM) });
-  let lastErr: unknown;
-  for (const url of ENDPOINTS) {
+  const controllers = ENDPOINTS.map(() => new AbortController());
+  const attempts = ENDPOINTS.map(async (url, i) => {
+    const timer = setTimeout(() => controllers[i].abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(url, { method: "POST", body });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const res = await fetch(url, { method: "POST", body, signal: controllers[i].signal });
+      if (!res.ok) throw new Error(`${new URL(url).host}: HTTP ${res.status}`);
       const json = (await res.json()) as { elements: OsmElement[] };
       return parseElements(json.elements);
     } catch (e) {
-      lastErr = e;
+      const host = new URL(url).host;
+      throw new Error(e instanceof DOMException && e.name === "AbortError" ? `${host}: sin respuesta en ${TIMEOUT_MS / 1000}s` : e instanceof Error && e.message.startsWith(host) ? e.message : `${host}: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      clearTimeout(timer);
     }
+  });
+  try {
+    const result = await Promise.any(attempts);
+    controllers.forEach(c => c.abort());
+    return result;
+  } catch (e) {
+    const errs = e instanceof AggregateError ? e.errors.map(x => (x as Error).message).join(" | ") : String(e);
+    throw new Error(`Ningún servidor de OpenStreetMap respondió (${errs}). Prueba de nuevo en un momento.`);
   }
-  throw new Error(`No se pudo consultar OpenStreetMap (${String(lastErr)})`);
 }
