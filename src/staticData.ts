@@ -1,22 +1,22 @@
 import type { Restaurant, SafetyLevel } from "./types";
 
-// Archivos generados en el despliegue por scripts/fetch-osm.mjs
+// Archivos generados en el despliegue por scripts/fetch-osm.mjs (cuadrículas de 5°)
 interface IndexFile {
   generated: string;
-  countries: { c: string; n: number; b: [number, number, number, number] }[];
+  tile: number;
+  total: number;
+  tiles: Record<string, number>;
 }
 type Row = [string, number, number, string, number, string, string, string, string];
-interface CountryFile {
-  c: string;
+interface TileFile {
   t: string;
   d: Row[];
 }
 
-const PAD_DEG = 0.5; // margen alrededor del recuadro de cada país (zonas fronterizas)
 const TYPES: Record<string, string> = { n: "node", w: "way", r: "relation" };
 
 let indexPromise: Promise<IndexFile | null> | null = null;
-const files = new Map<string, Promise<CountryFile | null>>();
+const files = new Map<string, Promise<TileFile | null>>();
 
 async function getJson<T>(url: string): Promise<T | null> {
   try {
@@ -53,35 +53,36 @@ function toRestaurant(r: Row): Restaurant {
   };
 }
 
-/** Busca en los datos propios. Devuelve null si no hay datos de esa zona (entonces se usa la consulta en vivo). */
+/** Busca en los datos propios. Devuelve null solo si no hay datos descargados (entonces se usa la consulta en vivo). */
 export async function searchStatic(lat: number, lng: number, radiusM: number): Promise<Restaurant[] | null> {
   indexPromise ??= getJson<IndexFile>("./data/gf/index.json");
   const index = await indexPromise;
-  if (!index) return null;
+  if (!index || !index.tiles) return null; // sin datos (o formato antiguo): consulta en vivo
 
-  const near = index.countries.filter(
-    ({ b }) => lat >= b[0] - PAD_DEG && lat <= b[2] + PAD_DEG && lng >= b[1] - PAD_DEG && lng <= b[3] + PAD_DEG,
-  );
-  if (near.length === 0) return null;
+  const dLat = radiusM / 111320;
+  const dLng = radiusM / (111320 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  const T = index.tile;
+  const keys: string[] = [];
+  for (let i = Math.floor((lat - dLat) / T); i <= Math.floor((lat + dLat) / T); i++) {
+    for (let j = Math.floor((lng - dLng) / T); j <= Math.floor((lng + dLng) / T); j++) {
+      const key = `${i}_${j}`;
+      if (index.tiles[key]) keys.push(key);
+    }
+  }
 
   const loaded = await Promise.all(
-    near.map(({ c }) => {
-      if (!files.has(c)) files.set(c, getJson<CountryFile>(`./data/gf/${c}.json`));
-      return files.get(c)!;
+    keys.map(key => {
+      if (!files.has(key)) files.set(key, getJson<TileFile>(`./data/gf/${key}.json`));
+      return files.get(key)!;
     }),
   );
-  if (loaded.some(f => f === null)) return null; // algún archivo no cargó: mejor consulta en vivo
+  if (loaded.some(f => f === null)) return null; // una cuadrícula no cargó: mejor consulta en vivo
 
-  const seen = new Set<string>();
   const out: { r: Restaurant; d: number }[] = [];
-  for (const file of loaded as CountryFile[]) {
+  for (const file of loaded as TileFile[]) {
     for (const row of file.d) {
-      if (seen.has(row[0])) continue;
       const d = distM(lat, lng, row[1], row[2]);
-      if (d <= radiusM) {
-        seen.add(row[0]);
-        out.push({ r: toRestaurant(row), d });
-      }
+      if (d <= radiusM) out.push({ r: toRestaurant(row), d });
     }
   }
   return out.sort((a, b) => a.d - b.d).map(x => x.r);

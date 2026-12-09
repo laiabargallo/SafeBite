@@ -1,8 +1,19 @@
-// Descarga de OpenStreetMap los locales con diet:gluten_free (yes|only), país por país,
-// y los guarda en public/data/gf/<PAÍS>.json (+ index.json). Se ejecuta en el despliegue.
-import { mkdir, writeFile, rm } from "node:fs/promises";
+// Descarga de OpenStreetMap los locales con diet:gluten_free (yes|only) de todo el mundo
+// y los guarda en cuadrículas de 5° en public/data/gf/<lat>_<lng>.json (+ index.json).
+// Se ejecuta en el despliegue. Todo o nada: si falla una región, no se publica nada a medias.
+import { mkdir, writeFile, rm, rename } from "node:fs/promises";
 
-const COUNTRIES = ["ES", "FR", "PT", "IT", "DE", "GB", "IE", "AD", "NL", "BE", "CH", "AT", "US", "CA", "MX", "AR"];
+// Todo el mundo en rectángulos grandes (consulta barata: etiqueta exacta + bbox).
+// Se solapan un poco; los duplicados se eliminan por referencia de OSM.
+const REGIONS = {
+  "Europa oeste": [34, -25, 72, 15],
+  "Europa este y Oriente Medio": [12, 15, 72, 60],
+  "África": [-36, -20, 34, 52],
+  "Asia y Oceanía": [-50, 60, 60, 180],
+  "Norteamérica": [5, -170, 72, -50],
+  "Sudamérica": [-56, -92, 12, -30],
+};
+const TILE = 5; // grados por cuadrícula
 const MIRRORS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.private.coffee/api/interpreter",
@@ -11,14 +22,15 @@ const MIRRORS = [
 ];
 const FOOD = new Set(["restaurant", "cafe", "fast_food", "bar", "pub", "ice_cream", "biergarten", "food_court"]);
 const OUT = "public/data/gf";
+const TMP = "public/data/.gf-tmp";
 const UA = "SafeBite-data-build/1.0 (https://github.com/laiabargallo/SafeBite)";
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const SCALE = Number(process.env.DELAY_SCALE ?? 1); // solo para pruebas
+const sleep = ms => new Promise(r => setTimeout(r, ms * SCALE));
 
-const query = cc => `[out:json][timeout:300];
-area["ISO3166-1"="${cc}"]["admin_level"="2"]->.a;
+const query = ([s, w, n, e]) => `[out:json][timeout:300];
 (
-  nwr["diet:gluten_free"="only"]["amenity"](area.a);
-  nwr["diet:gluten_free"="yes"]["amenity"](area.a);
+  nwr["diet:gluten_free"="only"]["amenity"](${s},${w},${n},${e});
+  nwr["diet:gluten_free"="yes"]["amenity"](${s},${w},${n},${e});
 );
 out center tags;`;
 
@@ -64,32 +76,53 @@ function toRow(el) {
   ];
 }
 
-await rm(OUT, { recursive: true, force: true });
-await mkdir(OUT, { recursive: true });
+await rm(TMP, { recursive: true, force: true });
+await mkdir(TMP, { recursive: true });
 const generated = new Date().toISOString();
-const index = [];
+const rowsByRef = new Map();
+let failed = 0;
 
-for (const cc of COUNTRIES) {
-  try {
-    console.log(`[${cc}] consultando…`);
-    const rows = (await overpass(query(cc))).map(toRow).filter(Boolean);
-    if (rows.length === 0) { console.log(`[${cc}] 0 locales, se omite`); continue; }
-    const lats = rows.map(r => r[1]), lngs = rows.map(r => r[2]);
-    const b = [Math.min(...lats), Math.min(...lngs), Math.max(...lats), Math.max(...lngs)];
-    await writeFile(`${OUT}/${cc}.json`, JSON.stringify({ c: cc, t: generated, d: rows }));
-    index.push({ c: cc, n: rows.length, b });
-    console.log(`[${cc}] ${rows.length} locales (${rows.filter(r => r[4] === 3).length} 100% sin gluten)`);
-  } catch (e) {
-    console.error(`[${cc}] FALLÓ: ${e.message}`);
+for (const [name, bbox] of Object.entries(REGIONS)) {
+  let ok = false;
+  for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
+    try {
+      console.log(`[${name}] consultando (intento ${attempt})…`);
+      const elements = await overpass(query(bbox));
+      let n = 0;
+      for (const el of elements) {
+        const row = toRow(el);
+        if (row && !rowsByRef.has(row[0])) { rowsByRef.set(row[0], row); n++; }
+      }
+      console.log(`[${name}] ${n} locales nuevos`);
+      ok = true;
+    } catch (e) {
+      console.error(`[${name}] intento ${attempt} FALLÓ: ${e.message.replace(/\s+/g, " ").slice(0, 400)}`);
+      await sleep(30_000);
+    }
   }
-  await sleep(8000); // cortesía con el servidor público
+  if (!ok) failed++;
+  await sleep(10_000); // cortesía con el servidor público
 }
 
-if (index.length === 0) {
-  await rm(OUT, { recursive: true, force: true });
-  console.error("Ningún país descargado.");
+if (failed > 0) {
+  await rm(TMP, { recursive: true, force: true });
+  console.error(`${failed} región(es) sin descargar: no se publica nada a medias.`);
   process.exit(1);
 }
-await writeFile(`${OUT}/index.json`, JSON.stringify({ generated, countries: index }));
-console.log(`Listo: ${index.length}/${COUNTRIES.length} países.`);
-if (index.length < COUNTRIES.length) process.exit(2);
+
+const tiles = new Map();
+for (const row of rowsByRef.values()) {
+  const key = `${Math.floor(row[1] / TILE)}_${Math.floor(row[2] / TILE)}`;
+  if (!tiles.has(key)) tiles.set(key, []);
+  tiles.get(key).push(row);
+}
+const counts = {};
+for (const [key, rows] of tiles) {
+  await writeFile(`${TMP}/${key}.json`, JSON.stringify({ t: generated, d: rows }));
+  counts[key] = rows.length;
+}
+await writeFile(`${TMP}/index.json`, JSON.stringify({ generated, tile: TILE, total: rowsByRef.size, tiles: counts }));
+await rm(OUT, { recursive: true, force: true });
+await mkdir("public/data", { recursive: true });
+await rename(TMP, OUT);
+console.log(`Listo: ${rowsByRef.size} locales en ${tiles.size} cuadrículas.`);

@@ -29,11 +29,15 @@ jobs:
         with:
           path: public/data/gf
           # una ejecución manual siempre vuelve a descargar
-          key: osm-gf-${{ github.event_name == 'workflow_dispatch' && github.run_id || steps.week.outputs.w }}
+          key: osm-gf-v2-${{ github.event_name == 'workflow_dispatch' && github.run_id || steps.week.outputs.w }}
       - name: Descargar locales sin gluten
+        id: fetch
         if: steps.osmcache.outputs.cache-hit != 'true'
         continue-on-error: true
         run: node scripts/fetch-osm.mjs
+      - name: Si falló la descarga, no guardar nada a medias
+        if: steps.fetch.outcome == 'failure'
+        run: rm -rf public/data
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
