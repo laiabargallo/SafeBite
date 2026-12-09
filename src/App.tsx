@@ -126,7 +126,9 @@ export default function App() {
     setDiscovering(true);
     setDiscErr(undefined);
     try {
-      const res = await discoverGoogle(lat, lng, 15000, lang, known);
+      const b = mapRef.current?.getBounds();
+      const r = b ? Math.min(Math.max(b.getNorthEast().distanceTo(b.getCenter()), 5000), 50000) : 15000;
+      const res = await discoverGoogle(lat, lng, r, lang, known);
       setCands(res);
       setSignals(prev => ({ ...prev, ...res.matched }));
     } catch (err) {
@@ -306,7 +308,7 @@ export default function App() {
                   {c.hundred && <span className="gsig">✔ {t("g.hundred")}</span>}
                   {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
                   <span className="muted">{c.address}{c.rating != null && ` · ★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}`}</span>
-                  <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>
+                  {c.mentions > 0 && <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>}
                   {c.reviews.slice(0, 2).map((v, i) => (
                     <blockquote key={i} className="greview">
                       <p className="clamp" onClick={e => e.currentTarget.classList.toggle("clamp")}><Highlight text={v.text} /></p>

@@ -148,23 +148,50 @@ const SHOP_TYPES = ["bakery", "grocery_store", "store", "food_store", "supermark
 
 type SearchPlace = PlaceDetails & { id: string; formattedAddress?: string; primaryType?: string; types?: string[]; location?: { latitude: number; longitude: number } };
 
-/** Busca en Google Maps sitios cuyas reseñas hablan de gluten (una sola petición por pulsación).
+const QUERIES: Record<Lang, string[]> = {
+  es: ["restaurante sin gluten celíacos", "100% sin gluten", "gluten free restaurant"],
+  ca: ["restaurant sense gluten celíacs", "100% sense gluten", "gluten free restaurant"],
+  en: ["gluten free restaurant coeliac", "100% gluten free", "celiac safe restaurant"],
+  fr: ["restaurant sans gluten cœliaque", "100% sans gluten", "gluten free restaurant"],
+};
+const NAME_RE = /gluten|glutin|c[eé]l[ií]a|coeliac|celiac/i;
+const MASK = "nextPageToken,places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews,places.primaryType,places.types";
+const discoverCache = new Map<string, { checked: number; found: Candidate[]; matched: Record<string, Signal> }>();
+
+async function searchPages(query: string, lat: number, lng: number, radiusM: number, lang: Lang): Promise<SearchPlace[]> {
+  const out: SearchPlace[] = [];
+  let token: string | undefined;
+  for (let page = 0; page < 3; page++) { // Google da hasta 3 páginas de 20
+    const d = await call<{ places?: SearchPlace[]; nextPageToken?: string }>(
+      `${BASE}/places:searchText`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          textQuery: query, languageCode: lang, pageSize: 20, pageToken: token,
+          locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: Math.min(Math.max(radiusM, 1000), 50000) } },
+        }),
+      },
+      MASK,
+    );
+    out.push(...(d.places ?? []));
+    token = d.nextPageToken;
+    if (!token) break;
+  }
+  return out;
+}
+
+/** Busca en Google Maps sitios cuyas reseñas hablan de gluten: varias búsquedas con hasta 60 resultados cada una.
  *  Devuelve candidatos nuevos y, para los locales ya conocidos, la señal de Google (id -> señal). */
 export async function discoverGoogle(lat: number, lng: number, radiusM: number, lang: Lang, known: Restaurant[]): Promise<{ checked: number; found: Candidate[]; matched: Record<string, Signal> }> {
-  const data = await call<{ places?: SearchPlace[] }>(
-    `${BASE}/places:searchText`,
-    {
-      method: "POST",
-      body: JSON.stringify({
-        textQuery: QUERY[lang],
-        languageCode: lang,
-        maxResultCount: 20,
-        locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: Math.min(radiusM, 50000) } },
-      }),
-    },
-    "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews,places.primaryType,places.types",
-  );
-  const places = data.places ?? [];
+  const ck = `${lat.toFixed(2)},${lng.toFixed(2)},${Math.round(radiusM / 1000)},${lang},${known.length}`;
+  const cached = discoverCache.get(ck);
+  if (cached) return cached;
+  const settled = await Promise.allSettled(QUERIES[lang].map(q => searchPages(q, lat, lng, radiusM, lang)));
+  const ok = settled.filter((r): r is PromiseFulfilledResult<SearchPlace[]> => r.status === "fulfilled");
+  if (ok.length === 0) throw (settled[0] as PromiseRejectedResult).reason;
+  const byId = new Map<string, SearchPlace>();
+  for (const r of ok) for (const p of r.value) if (!byId.has(p.id)) byId.set(p.id, p);
+  const places = [...byId.values()];
   const found: Candidate[] = [];
   const matched: Record<string, Signal> = {};
   for (const p of places) {
@@ -178,8 +205,10 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
       text: v.text?.text ?? v.originalText?.text ?? "",
     }));
     const hits = reviews.filter(v => mentionsGluten(v.text));
-    if (hits.length === 0) continue;
-    const sig: Signal = { mentions: hits.length, hundred: hits.some(v => HUNDRED_RE.test(v.text)) };
+    const nameSays = NAME_RE.test(p.displayName?.text ?? "");
+    // Google lo ha devuelto por "gluten": aceptamos reseñas con la palabra o un nombre que lo dice.
+    if (hits.length === 0 && !nameSays) continue;
+    const sig: Signal = { mentions: hits.length, hundred: nameSays || hits.some(v => HUNDRED_RE.test(v.text)) };
     const near = known.filter(k => distM(k.lat, k.lng, la, lo) < 120).sort((a, b) => distM(a.lat, a.lng, la, lo) - distM(b.lat, b.lng, la, lo))[0];
     if (near) { matched[near.id] = sig; continue; }
     const kinds = [p.primaryType, ...(p.types ?? [])].filter(Boolean) as string[];
@@ -192,5 +221,7 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
     });
   }
   found.sort((a, b) => Number(a.shop) - Number(b.shop) || Number(b.hundred) - Number(a.hundred) || b.mentions - a.mentions);
-  return { checked: places.length, found, matched };
+  const res = { checked: places.length, found, matched };
+  discoverCache.set(ck, res);
+  return res;
 }
