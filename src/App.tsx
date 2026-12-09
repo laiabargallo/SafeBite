@@ -97,6 +97,8 @@ export default function App() {
   const useGoogleMap = googleEnabled && !gmFailed;
   const [status, setStatus] = useState<Status>({ k: "status.start" });
   const [loading, setLoading] = useState(false);
+  const [moved, setMoved] = useState(false); // el mapa se ha alejado de la última zona buscada
+  const lastSearch = useRef<{ lat: number; lng: number } | null>(null);
   const [query, setQuery] = useState("");
   const [minLevel, setMinLevel] = useState<SafetyLevel>(1);
   const [onlyVerified, setOnlyVerified] = useState(false);
@@ -320,6 +322,8 @@ export default function App() {
   const selected = items.find(r => r.id === selId);
 
   async function load(lat: number, lng: number, fly: boolean, radiusM?: number) {
+    lastSearch.current = { lat, lng };
+    setMoved(false);
     setLoading(true);
     if (window.matchMedia("(max-width: 799px)").matches) setView("map");
     let found: Restaurant[] = [];
@@ -376,6 +380,17 @@ export default function App() {
       { enableHighAccuracy: false, timeout: 10000 },
     );
   }
+
+  // Avisa (resaltando el botón) cuando el mapa se ha movido lejos de la última zona buscada.
+  useEffect(() => {
+    const iv = setInterval(() => {
+      const a = lastSearch.current, c = mapRef.current?.getCenter();
+      if (!a || !c) return;
+      const dy = (c.lat - a.lat) * 111, dx = (c.lng - a.lng) * 111 * Math.cos(a.lat * Math.PI / 180);
+      setMoved(Math.hypot(dx, dy) > 1.5);
+    }, 700);
+    return () => clearInterval(iv);
+  }, []);
 
   function searchHere() {
     const c = mapRef.current?.getCenter();
@@ -613,7 +628,7 @@ export default function App() {
               ))}
             </MapContainer>
           )}
-          <div className="map-top"><button className="float-btn" disabled={loading} onClick={searchHere}><Icon name="search" size={16} />{t("searchHere")}</button></div>
+          <div className="map-top"><button className={"float-btn" + (moved ? " alert" : "")} disabled={loading} onClick={searchHere}><Icon name="search" size={16} />{t("searchHere")}</button></div>
           <button className="locate" aria-label={t("nearMe")} title={t("nearMe")} disabled={loading} onClick={nearMe}><Icon name="locate" size={20} /></button>
         </section>
       </main>
