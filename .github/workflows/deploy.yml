@@ -2,6 +2,8 @@ name: Deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: "0 4 * * 1" # cada lunes: refresca los datos de OpenStreetMap
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +21,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - id: week
+        run: echo "w=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Datos de OpenStreetMap (caché semanal)
+        id: osmcache
+        uses: actions/cache@v4
+        with:
+          path: public/data/gf
+          # una ejecución manual siempre vuelve a descargar
+          key: osm-gf-${{ github.event_name == 'workflow_dispatch' && github.run_id || steps.week.outputs.w }}
+      - name: Descargar locales sin gluten
+        if: steps.osmcache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: node scripts/fetch-osm.mjs
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3

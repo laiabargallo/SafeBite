@@ -1,4 +1,5 @@
 import type { Restaurant, SafetyLevel } from "./types";
+import { searchStatic } from "./staticData";
 
 const ENDPOINTS = [
   "https://overpass-api.de/api/interpreter",
@@ -89,6 +90,10 @@ function writeCache(key: string, data: Restaurant[]) {
 
 // Pregunta a todos los servidores a la vez y se queda con el primero que responda bien.
 export async function searchGlutenFree(lat: number, lng: number, radiusM: number): Promise<Restaurant[]> {
+  // 1) Datos propios descargados en el despliegue: instantáneos.
+  const fromFiles = await searchStatic(lat, lng, radiusM);
+  if (fromFiles) return fromFiles;
+  // 2) Plan B: consulta en vivo a los servidores públicos de OpenStreetMap.
   const key = cacheKey(lat, lng, radiusM);
   const cached = readCache(key);
   if (cached) return cached;
