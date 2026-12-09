@@ -65,6 +65,7 @@ export default function App() {
   const [cands, setCands] = useState<{ checked: number; found: Candidate[] }>();
   const [signals, setSignals] = useState<Record<string, Signal>>({});
   const [discovering, setDiscovering] = useState(false);
+  const [discErr, setDiscErr] = useState<string>();
   const [prefill, setPrefill] = useState<{ name: string; sourceUrl: string }>();
 
   useEffect(() => {
@@ -119,20 +120,17 @@ export default function App() {
     if (cloudEnabled && !user) { setLoginMsg(undefined); setLoginOpen(true); } else setAdding(true);
   }
 
-  async function discover() {
-    const c = mapRef.current?.getCenter();
-    if (!c) return;
+  // Descubre sitios nuevos a partir de las reseñas de Google; se lanza solo con cada búsqueda.
+  async function discover(lat: number, lng: number, known: Restaurant[]) {
+    if (!googleEnabled) return;
     setDiscovering(true);
-    setStatus({ k: "g.discovering" });
+    setDiscErr(undefined);
     try {
-      const res = await discoverGoogle(c.lat, c.lng, 15000, lang, items);
+      const res = await discoverGoogle(lat, lng, 15000, lang, known);
       setCands(res);
       setSignals(prev => ({ ...prev, ...res.matched }));
-      setStatus(res.found.length || Object.keys(res.matched).length
-        ? { k: "g.found", v: { n: res.found.length, m: res.checked } }
-        : { k: "g.none", v: { m: res.checked } });
     } catch (err) {
-      setStatus({ k: "g.error", v: { detail: err instanceof Error ? err.message : String(err) } });
+      setDiscErr(err instanceof Error ? err.message : String(err));
     } finally {
       setDiscovering(false);
     }
@@ -185,6 +183,7 @@ export default function App() {
         const ids = new Set(mine.map(r => r.id));
         return [...mine, ...found.filter(r => !ids.has(r.id))];
       });
+      void discover(lat, lng, [...items.filter(r => !r.id.startsWith("osm-")), ...found]);
       if (found.length > 0) {
         setStatus({ k: "status.found", v: { n: found.length, km: usedKm } });
         if (usedKm > 3) mapRef.current?.setZoom(usedKm === 10 ? 12 : 10);
@@ -282,7 +281,6 @@ export default function App() {
       <div className="filters">
         <button className="chip on" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
         <button className="chip" disabled={loading} onClick={searchHere}>{t("searchHere")}</button>
-        {googleEnabled && <button className="chip" disabled={discovering} onClick={discover}>{t("g.discover")}</button>}
         <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} />
         {([1, 2, 3] as SafetyLevel[]).map(l => (
           <button key={l} className={"chip" + (minLevel === l ? " on" : "")} onClick={() => setMinLevel(l)}>
@@ -297,9 +295,11 @@ export default function App() {
       </div>
       <main>
         <section className="list">
+          {discovering && <p className="muted"><GIcon /> {t("g.discovering")}</p>}
+          {discErr && <p className="muted">{t("g.error", { detail: discErr })}</p>}
           {cands && cands.found.length > 0 && (
             <div className="cands">
-              <h3 className="cands-title"><GIcon /> {t("g.candTitle")}</h3>
+              <h3 className="cands-title"><GIcon /> {t("g.candTitle")} ({cands.found.length})</h3>
               {cands.found.map(c => (
                 <div key={c.gid} className="card cand">
                   <h3>{c.name}</h3>
