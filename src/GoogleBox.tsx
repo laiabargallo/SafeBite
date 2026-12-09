@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { fetchGoogleInfo, GLUTEN_RE, googleEnabled, mentionsGluten, type GoogleInfo } from "./google";
+import { fetchGoogleInfo, googleEnabled, type GoogleInfo } from "./google";
+import { analyzeReview, GLUTEN_RE, summarizeReviews } from "./classification";
+import { Icon } from "./Icons";
 import { t, useLang } from "./i18n";
 import type { Restaurant } from "./types";
 
@@ -38,7 +40,7 @@ export default function GoogleBox({ r }: { r: Restaurant }) {
       {st.s === "error" && <p className="muted">{t("g.error", { detail: st.detail })}</p>}
       {st.s === "ok" && (() => {
         const { info } = st;
-        const n = info.reviews.filter(v => mentionsGluten(v.text)).length;
+        const ev = summarizeReviews(info.reviews);
         return (
           <div>
             <p className="gtitle">
@@ -55,9 +57,14 @@ export default function GoogleBox({ r }: { r: Restaurant }) {
             )}
             {info.reviews.length === 0
               ? <p className="muted">{t("g.noreviews")}</p>
-              : <p className="gcount">{n > 0 ? t("g.mentions", { n, m: info.reviews.length }) : t("g.nomentions", { m: info.reviews.length })}</p>}
-            {info.reviews.map((v, i) => (
-              <blockquote key={i} className="greview">
+              : <p className="gcount">{ev.mentions > 0 ? t("g.mentionsOf", { n: ev.mentions, m: ev.analyzed }) : t("g.nomentions", { m: ev.analyzed })}
+                {ev.cautions > 0 && <span className="gsig warn"><Icon name="alert" size={12} />{t("g.cautionTag")}</span>}</p>}
+            {info.reviews.length > 0 && <p className="testimony">{t("g.testimony")}</p>}
+            {info.reviews.map((v, i) => {
+              const flagged = analyzeReview(v.text).caution.length > 0;
+              return (
+              <blockquote key={i} className={"greview" + (flagged ? " caution" : "")}>
+                {flagged && <b className="cautiontag"><Icon name="alert" size={12} />{t("g.cautionReview")}</b>}
                 <p><Highlight text={v.text} /></p>
                 <small>
                   {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
@@ -65,7 +72,8 @@ export default function GoogleBox({ r }: { r: Restaurant }) {
                   {v.when && ` · ${v.when}`}
                 </small>
               </blockquote>
-            ))}
+              );
+            })}
             {info.reviews.length > 0 && <small className="muted">{t("g.sorted")}</small>}
             {info.mapsUri && <p><a href={info.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a></p>}
           </div>

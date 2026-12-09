@@ -1,10 +1,12 @@
 import { GOOGLE_PLACES_KEY } from "./config";
 import type { Lang } from "./i18n";
-import type { Restaurant } from "./types";
+import { acceptCandidate, analyzeReview, GLUTEN_RE, mentionsGluten, summarizeReviews, type CautionReason, type GoogleEvidence } from "./classification";
+import type { Restaurant, SafetyLevel } from "./types";
 
 export const googleEnabled = Boolean(GOOGLE_PLACES_KEY);
 
 export interface GoogleReview {
+  caution?: CautionReason[]; // posible contaminación cruzada, reacción adversa… (testimonio sin verificar)
   author: string;
   authorUri?: string;
   rating?: number;
@@ -20,13 +22,8 @@ export interface GoogleInfo {
   reviews: GoogleReview[];
 }
 
-// Cualquier palabra que contenga alguna de estas raíces (varios idiomas).
-export const GLUTEN_RE = /([^\s,.;:!?()"]*(?:gluten|glutin|glúten|c[eœé]l[ií][aá]c|c[eœé]liaq|coeliac|zöliakie|zoliakie|celiachi)[^\s,.;:!?()"]*)/gi;
-export const mentionsGluten = (s: string) => new RegExp(GLUTEN_RE.source, "i").test(s);
-
-// Reseñas que mencionan gluten pero para decir que NO lo tienen / no es apto (heurística, no perfecta).
-const NEG_RE = /\b(?:no|ni)\s+(?:\w+\s+){0,3}?(?:tiene|tienen|hay|ofrece|ofrecen|dispone|disponen|opci[oó]n|opciones|carta|men[uú]|apto|aptos)\b[^.!?]{0,30}(?:gluten|cel[ií]ac)|(?:gluten|cel[ií]ac)[^.!?]{0,25}\b(?:no (?:hay|tienen|tiene|disponen|ofrecen)|sin opci)|\bno (?:es|son|era|eran) (?:apto|aptos|seguro|segura)|not (?:safe|suitable)|no gluten[- ]free|(?:don'?t|doesn'?t|do not|does not) (?:have|offer)|\bpas de (?:gluten|sans gluten)/i;
-export const isNegative = (s: string) => NEG_RE.test(s) && !/problema/i.test(s);
+// El análisis de reseñas vive en classification.ts (código puro y probado). Aquí solo se reexporta lo que usa la interfaz.
+export { GLUTEN_RE, mentionsGluten };
 
 export interface Photo { name: string; author?: string; authorUri?: string }
 const toPhoto = (p: { photos?: PlaceDetails["photos"] }): Photo | undefined => {
@@ -148,11 +145,11 @@ export async function fetchGoogleInfo(r: Restaurant, lang: Lang): Promise<Google
 }
 
 
-export interface Signal { mentions: number; hundred: boolean }
+/** Lo que dicen las reseñas visibles de Google: NUNCA es un nivel ni una verificación. */
+export type Signal = GoogleEvidence;
 export interface Candidate extends Signal {
   kind?: string;
   photo?: Photo;
-  warn?: boolean;
   gid: string;
   name: string;
   address: string;
@@ -162,11 +159,10 @@ export interface Candidate extends Signal {
   rating?: number;
   ratingCount?: number;
   shop: boolean;
+  /** Solo las reseñas que hablan de gluten o contienen un aviso, ya analizadas. */
   reviews: GoogleReview[];
 }
 
-// Frases que indican que TODO el local es sin gluten (varios idiomas).
-const HUNDRED_RE = /100\s?%|cien por cien|toda la (carta|comida|cocina)|todo (el (men[uú]|producto|local|obrador)|es|lo que) .{0,20}sin gluten|todos los platos|carta (sin gluten|libre)|certificad|sin contaminaci|tot (és|el men[uú]|el producte)|toute la carte|tout est|everything is gluten|entire (menu|kitchen)|dedicated gluten|all (the )?(menu|food|dishes)/i;
 const SHOP_TYPES = ["bakery", "grocery_store", "store", "food_store", "supermarket", "market", "meal_takeaway", "confectionery", "dessert_shop"];
 
 type SearchPlace = PlaceDetails & { id: string; formattedAddress?: string; primaryType?: string; types?: string[]; location?: { latitude: number; longitude: number } };
@@ -237,27 +233,27 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
       when: v.relativePublishTimeDescription,
       text: v.text?.text ?? v.originalText?.text ?? "",
     }));
-    const about = reviews.filter(v => mentionsGluten(v.text));
-    const hits = about.filter(v => !isNegative(v.text));
-    const warn = about.length > hits.length;
+    const analyzed = reviews.map(v => ({ ...v, a: analyzeReview(v.text) }));
+    const sig: Signal = summarizeReviews(reviews);
     const nameSays = NAME_RE.test(p.displayName?.text ?? "");
-    const kinds0 = [p.primaryType, ...(p.types ?? [])].filter(Boolean) as string[];
-    const food = kinds0.some(k => /restaurant|cafe|bar|bakery|food|pizza|meal|dessert|confectionery/.test(k));
-    // Se acepta si las reseñas visibles lo dicen, si el nombre lo dice, o si Google lo devolvió para "gluten" y es un local de comida.
-    if (hits.length === 0 && !nameSays && !(viaGluten.has(p.id) && food && !warn)) continue;
-    const sig: Signal = { mentions: hits.length, hundred: nameSays || hits.some(v => HUNDRED_RE.test(v.text)) };
+    const kinds = [p.primaryType, ...(p.types ?? [])].filter(Boolean) as string[];
+    const food = kinds.some(k => /restaurant|cafe|bar|bakery|food|pizza|meal|dessert|confectionery/.test(k));
+    // Se enseña (para poder localizarlo) si las reseñas visibles hablan de gluten, si el nombre lo dice o si Google lo devolvió para «gluten».
+    // Nada de esto le da nivel alguno ni lo marca como verificado: ver classifyCandidate.
+    if (!acceptCandidate({ mentions: sig.mentions, cautions: sig.cautions, nameSaysGluten: nameSays, viaGlutenQuery: viaGluten.has(p.id), food })) continue;
     const near = known.filter(k => distM(k.lat, k.lng, la, lo) < 120).sort((a, b) => distM(a.lat, a.lng, la, lo) - distM(b.lat, b.lng, la, lo))[0];
     if (near) { matched[near.id] = sig; continue; }
-    const kinds = [p.primaryType, ...(p.types ?? [])].filter(Boolean) as string[];
     const isRestaurant = kinds.some(k => k.includes("restaurant") || k === "cafe" || k === "bar");
     found.push({
       gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "", lat: la, lng: lo,
-      mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), warn, kind: p.primaryType,
+      mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), kind: p.primaryType,
       shop: !isRestaurant && kinds.some(k => SHOP_TYPES.includes(k)),
-      reviews: hits, ...sig,
+      reviews: analyzed.filter(v => v.a.mentionsGluten || v.a.caution.length).map(({ a, ...v }) => ({ ...v, caution: a.caution.length ? a.caution : undefined })),
+      ...sig,
     });
   }
-  found.sort((a, b) => Number(a.shop) - Number(b.shop) || Number(b.hundred) - Number(a.hundred) || b.mentions - a.mentions);
+  // Orden: con menciones visibles primero (más menciones antes); las tiendas al final. Es un orden, no una clasificación.
+  found.sort((a, b) => Number(a.shop) - Number(b.shop) || Number(b.mentions > 0) - Number(a.mentions > 0) || b.mentions - a.mentions);
   const res = { checked: places.length, found, matched };
   discoverCache.set(ck, res);
   return res;
@@ -329,7 +325,7 @@ export async function placeById(id: string, token: string, lang: Lang): Promise<
 }
 
 // ---- Proponer un sitio con el formulario ya relleno ----
-export interface Proposal { name: string; address: string; city: string; cuisine: string; level: 1 | 3; sourceUrl: string; lat?: number; lng?: number }
+export interface Proposal { name: string; address: string; city: string; cuisine: string; level: SafetyLevel; sourceUrl: string; lat?: number; lng?: number }
 
 const CUISINE: Record<string, Record<Lang, string>> = {
   pizza_restaurant: { es: "Pizzería", ca: "Pizzeria", en: "Pizzeria", fr: "Pizzeria" },
@@ -345,7 +341,7 @@ const CUISINE: Record<string, Record<Lang, string>> = {
 
 /** Datos del formulario a partir del sitio elegido. La dirección sale del texto de Google; las coordenadas NO se copian de Google
  *  (sus condiciones solo dejan guardarlas 30 días): se obtienen de OpenStreetMap en `geocode`. */
-export function proposalFrom(x: { name: string; address: string; mapsUri?: string; kind?: string; hundred?: boolean }, lang: Lang): Proposal {
+export function proposalFrom(x: { name: string; address: string; kind?: string }, lang: Lang): Proposal {
   const parts = x.address.split(",").map(s => s.trim()).filter(Boolean);
   const pi = parts.findIndex(p => /^\d{4,5}\s+\S+/.test(p));
   const city = pi >= 0 ? parts[pi].replace(/^\d{4,5}\s+/, "") : (parts[parts.length - 3] ?? parts[1] ?? "");
@@ -353,8 +349,9 @@ export function proposalFrom(x: { name: string; address: string; mapsUri?: strin
   return {
     name: x.name, address: street, city,
     cuisine: CUISINE[x.kind ?? ""]?.[lang] ?? (lang === "en" ? "Restaurant" : lang === "fr" ? "Restaurant" : lang === "ca" ? "Restaurant" : "Restaurante"),
-    level: x.hundred ? 3 : 1,
-    sourceUrl: x.mapsUri ?? "",
+    // Nada de Google se convierte en nivel: la persona que propone debe aportar la información y, si puede, la prueba.
+    level: 0,
+    sourceUrl: "",
   };
 }
 

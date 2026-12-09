@@ -1,12 +1,9 @@
-// Nivel de seguridad celíaca:
-// 1 = Opciones sin gluten (sin garantías de contaminación cruzada)
-// 2 = Protocolo (cocina/utensilios separados para pedidos sin gluten)
-// 3 = 100% sin gluten (cocina totalmente libre de gluten)
-export type SafetyLevel = 1 | 2 | 3;
+import type { SafetyLevel, SourceKind, Verification } from "./classification";
+export type { SafetyLevel, SourceKind, Trust, Verification } from "./classification";
 
-// osm = OpenStreetMap · curated = comprobado por SafeBite · user = propuesto por un usuario
-export type Source = "osm" | "curated" | "user";
-
+// Dos conceptos independientes (ver classification.ts):
+//   level   = lo que se DECLARA del local: 0 sin información suficiente · 1 opciones sin gluten · 2 protocolo declarado · 3 100% sin gluten declarado.
+//   sources + verification = de dónde sale la información y si SafeBite la ha comprobado (solo con evidencia registrada).
 export interface Restaurant {
   id: string;
   name: string;
@@ -16,11 +13,11 @@ export interface Restaurant {
   lng: number;
   cuisine: string;
   level: SafetyLevel;
-  verified: boolean; // verificado por la comunidad celíaca
+  sources: SourceKind[]; // un local puede tener varias fuentes
+  verification?: Verification; // solo existe si SafeBite lo ha comprobado y hay fecha y nota
   notes: string;
-  source: Source;
   sourceUrl?: string; // enlace a la prueba (web, carta o Instagram del local)
 }
 
 // Los textos de cada nivel están en i18n.ts (level.N.label / level.N.desc)
-export const LEVEL_COLOR: Record<SafetyLevel, string> = { 1: "#f6c945", 2: "#f59a4a", 3: "#5b9bf0" };
+export const LEVEL_COLOR: Record<SafetyLevel, string> = { 0: "#b8ad9f", 1: "#f6c945", 2: "#f59a4a", 3: "#5b9bf0" };

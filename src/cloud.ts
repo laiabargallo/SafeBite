@@ -1,6 +1,7 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { SUPABASE_KEY, SUPABASE_URL } from "./config";
-import type { Restaurant, SafetyLevel } from "./types";
+import { verificationOf } from "./classification";
+import type { Restaurant, SafetyLevel, SourceKind } from "./types";
 
 export const cloudEnabled = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
@@ -23,6 +24,10 @@ interface PlaceRow {
   notes: string;
   source_url: string | null;
   verified: boolean;
+  // Columnas de la migración supabase/migrations/001_classification_model.sql (pueden no existir aún)
+  verified_at?: string | null;
+  verification_note?: string | null;
+  origin?: "community" | "venue";
 }
 
 /** Locales aprobados por SafeBite (los pendientes no se ven). */
@@ -39,12 +44,18 @@ export async function fetchApproved(): Promise<Restaurant[]> {
     lng: r.lng,
     cuisine: r.cuisine,
     level: r.level as SafetyLevel,
-    verified: r.verified,
+    // Aprobado por moderación NO es verificado: la verificación exige fecha y nota registradas.
+    sources: ((): SourceKind[] => {
+      const base: SourceKind = r.origin === "venue" ? "venue" : "community";
+      return verificationOf(r) ? [base, "safebite"] : [base];
+    })(),
+    verification: verificationOf(r),
     notes: r.notes,
-    source: r.verified ? "curated" : "user",
     sourceUrl: r.source_url ?? undefined,
   }));
 }
+
+export const LEVEL0_UNSUPPORTED = "LEVEL0_UNSUPPORTED";
 
 export async function submitPlace(p: Pick<Restaurant, "name" | "city" | "address" | "cuisine" | "lat" | "lng" | "level" | "notes" | "sourceUrl">) {
   const c = await client();
@@ -52,7 +63,8 @@ export async function submitPlace(p: Pick<Restaurant, "name" | "city" | "address
     name: p.name, city: p.city, address: p.address, cuisine: p.cuisine,
     lat: p.lat, lng: p.lng, level: p.level, notes: p.notes, source_url: p.sourceUrl ?? null,
   });
-  if (error) throw new Error(error.message);
+  // 23514 = restricción CHECK: la base de datos aún no admite "sin información" (nivel 0) → falta aplicar la migración.
+  if (error) throw new Error(error.code === "23514" && p.level === 0 ? LEVEL0_UNSUPPORTED : error.message);
 }
 
 export async function signIn(email: string) {
@@ -106,6 +118,7 @@ export interface AdminPlace {
   id: string; created_at: string; name: string; city: string; address: string; cuisine: string;
   lat: number; lng: number; level: number; notes: string; source_url: string | null;
   status: "pending" | "approved" | "rejected"; verified: boolean;
+  verified_at?: string | null; verification_note?: string | null; origin?: "community" | "venue";
 }
 
 export async function isAdmin(): Promise<boolean> {
@@ -123,7 +136,7 @@ export async function adminList(status: AdminPlace["status"]): Promise<AdminPlac
   return (data ?? []) as AdminPlace[];
 }
 
-export async function adminUpdate(id: string, patch: Partial<Pick<AdminPlace, "status" | "verified" | "level" | "name" | "city" | "address" | "cuisine" | "notes">>) {
+export async function adminUpdate(id: string, patch: Partial<Pick<AdminPlace, "status" | "verified" | "verification_note" | "level" | "name" | "city" | "address" | "cuisine" | "notes">>) {
   const c = await client();
   const { data, error } = await c.from("places").update(patch).eq("id", id).select("id");
   if (error) throw new Error(error.message);

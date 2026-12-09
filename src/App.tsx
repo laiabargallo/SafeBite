@@ -8,8 +8,10 @@ import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
 import { autocomplete, discoverGoogle, fetchPhoto, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
 import Admin from "./Admin";
-import { adminList, cloudEnabled, fetchApproved, isAdmin, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
+import { adminList, cloudEnabled, fetchApproved, isAdmin, LEVEL0_UNSUPPORTED, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
+import { classifyCandidate, countByLevel, countByTrust, describe, matchesFilters, trustOf, verificationOf, type Description, type Trust, type TrustFilter, type Verification } from "./classification";
+import { sourcesText, trustText } from "./labels";
 import { LANGS, setLang, t, useLang, type Key, type Lang, type Vars } from "./i18n";
 
 type Status = { k: Key; v?: Vars };
@@ -89,6 +91,27 @@ function Badge({ level }: { level: SafetyLevel }) {
   return <span className="pill" style={{ ["--c" as string]: LEVEL_COLOR[level] }}><i />{t(`level.${level}.label` as Key)}</span>;
 }
 
+/** Fiabilidad de la información: cuatro aspectos distintos. Solo "verificado" lleva escudo; lo inferido nunca lleva icono de confirmación. */
+function TrustTag({ trust, sources, verification, lang }: { trust: Trust; sources: Description["sources"]; verification?: Verification; lang: Lang }) {
+  const icon = trust === "verified" ? <Icon name="shield" size={12} /> : trust === "declared" ? <Icon name="info" size={12} /> : trust === "reviews" ? <GIcon /> : null;
+  return <span className={"trust " + trust}>{icon}{trustText(trust, sources, verification, lang)}</span>;
+}
+
+function Tags({ d, verification, lang, extra }: { d: Description; verification?: Verification; lang: Lang; extra?: React.ReactNode }) {
+  return (
+    <div className="pills">
+      <Badge level={d.level} />
+      <TrustTag trust={d.trust} sources={d.sources} verification={verification} lang={lang} />
+      {d.caution && <span className="gsig warn"><Icon name="alert" size={12} />{t("g.cautionTag")}</span>}
+      {extra}
+    </div>
+  );
+}
+
+const Notice = () => <p className="notice"><Icon name="alert" size={14} />{t("notice.confirm")}</p>;
+
+const TRUST_FILTERS: TrustFilter[] = ["all", "verified", "declared", "reviews", "insufficient"];
+
 export default function App() {
   const lang = useLang();
   const [items, setItems] = useState<Restaurant[]>([]);
@@ -100,8 +123,8 @@ export default function App() {
   const [moved, setMoved] = useState(false); // el mapa se ha alejado de la última zona buscada
   const lastSearch = useRef<{ lat: number; lng: number } | null>(null);
   const [query, setQuery] = useState("");
-  const [minLevel, setMinLevel] = useState<SafetyLevel>(1);
-  const [onlyVerified, setOnlyVerified] = useState(false);
+  const [minLevel, setMinLevel] = useState<SafetyLevel>(0);
+  const [trustFilter, setTrustFilter] = useState<TrustFilter>("all");
   const [selId, setSelId] = useState<string>();
   const [adding, setAdding] = useState(false);
   const [exportText, setExportText] = useState<string>();
@@ -143,8 +166,12 @@ export default function App() {
     // Locales comprobados por SafeBite: se editan en public/locales.json
     fetch("./locales.json")
       .then(r => (r.ok ? r.json() : []))
-      .then((list: Omit<Restaurant, "id" | "source" | "verified">[]) => {
-        const curated: Restaurant[] = list.map((x, i) => ({ ...x, id: `cur-${i}`, source: "curated", verified: true }));
+      .then((list: (Omit<Restaurant, "id" | "sources" | "verification"> & { verification?: Verification })[]) => {
+        // Solo cuenta como verificado si la entrada trae fecha y nota de la comprobación; si no, es información aportada.
+        const curated: Restaurant[] = list.map((x, i) => {
+          const v = verificationOf({ verified: Boolean(x.verification), verified_at: x.verification?.at, verification_note: x.verification?.note });
+          return { ...x, id: `cur-${i}`, sources: v ? ["safebite"] : ["community"], verification: v };
+        });
         setItems(prev => [...curated, ...prev.filter(r => !r.id.startsWith("cur-"))]);
       })
       .catch(() => {});
@@ -193,7 +220,7 @@ export default function App() {
     setAdding(true);
   }
 
-  const propose = (x: { name: string; address: string; mapsUri?: string; kind?: string; hundred?: boolean }) => openAdd(proposalFrom(x, lang));
+  const propose = (x: { name: string; address: string; kind?: string }) => openAdd(proposalFrom(x, lang));
 
   async function discover(lat: number, lng: number, known: Restaurant[], radiusM?: number) {
     if (!googleEnabled) return;
@@ -310,27 +337,25 @@ export default function App() {
     }
   }
 
-  // Places found through reviews count like any other: 100% signals = top level, any gluten mention = middle.
-  const candLevel = (c: Candidate): number => (c.hundred ? 3 : c.mentions > 0 && !c.warn ? 2 : 1);
-  const counts = useMemo(() => {
-    const cf = cands?.found ?? [];
-    return {
-      1: items.length + cf.length,
-      2: items.filter(r => r.level >= 2).length + cf.filter(c => candLevel(c) >= 2).length,
-      3: items.filter(r => r.level >= 3).length + cf.filter(c => candLevel(c) >= 3).length,
-    };
-  }, [items, cands]);
+  // Clasificación (nivel declarado) y fiabilidad son filtros independientes. Los sitios de Google tienen nivel 0.
+  const describeCand = (c: Candidate): Description => { const k = classifyCandidate(c); return { level: k.level, trust: k.trust, sources: ["google"], caution: k.caution }; };
+  const candRow = (c: Candidate) => ({ level: 0 as SafetyLevel, trust: classifyCandidate(c).trust });
+  const rows = useMemo(
+    () => [...items.map(r => ({ level: r.level, trust: trustOf(r) })), ...(cands?.found ?? []).map(candRow)],
+    [items, cands],
+  );
+  const levelCounts = useMemo(() => countByLevel(rows, trustFilter), [rows, trustFilter]);
+  const trustCounts = useMemo(() => countByTrust(rows, minLevel), [rows, minLevel]);
   const shownCands = useMemo(
-    () => (cands?.found ?? []).filter(c => candLevel(c) >= minLevel && !onlyVerified),
-    [cands, minLevel, onlyVerified],
+    () => (cands?.found ?? []).filter(c => matchesFilters(candRow(c), minLevel, trustFilter)),
+    [cands, minLevel, trustFilter],
   );
 
   const filtered = useMemo(
     () => items.filter(r =>
-      r.level >= minLevel &&
-      (!onlyVerified || r.verified) &&
+      matchesFilters({ level: r.level, trust: trustOf(r) }, minLevel, trustFilter) &&
       (r.name + r.cuisine + r.city).toLowerCase().includes(query.toLowerCase())),
-    [items, query, minLevel, onlyVerified],
+    [items, query, minLevel, trustFilter],
   );
   const selected = items.find(r => r.id === selId);
 
@@ -387,7 +412,7 @@ export default function App() {
 
   async function copyList() {
     const rows = filtered.map(r => [
-      r.name, r.address, r.city, t(`level.${r.level}.label` as Key), t(`source.${r.source}` as Key),
+      r.name, r.address, r.city, t(`level.${r.level}.label` as Key), `${trustText(trustOf(r), r.sources, r.verification, lang)} (${sourcesText(r.sources)})`,
       r.sourceUrl ?? "", `${r.lat.toFixed(5)},${r.lng.toFixed(5)}`,
     ].join("\t"));
     const header = t("csv.header").split("|").join("\t");
@@ -438,9 +463,8 @@ export default function App() {
       lng: Number(f.get("lng")),
       cuisine: String(f.get("cuisine")),
       level: Number(f.get("level")) as SafetyLevel,
-      verified: false, // las propuestas nuevas nunca nacen verificadas
+      sources: ["community"], // las propuestas nuevas nunca nacen verificadas
       notes: String(f.get("notes")),
-      source: "user",
       sourceUrl: String(f.get("sourceUrl") || "") || undefined,
     };
     if (cloudEnabled) {
@@ -450,7 +474,8 @@ export default function App() {
         setAdding(false);
         setStatus({ k: "submit.thanks" });
       } catch (err) {
-        setStatus({ k: "submit.error", v: { detail: err instanceof Error ? err.message : String(err) } });
+        const m = err instanceof Error ? err.message : String(err);
+        setStatus(m === LEVEL0_UNSUPPORTED ? { k: "submit.needsMigration" } : { k: "submit.error", v: { detail: m } });
       }
       return;
     }
@@ -492,16 +517,22 @@ export default function App() {
         </div>
       </header>
       <div className="toolbar">
-        <div className="seg">
-          {([1, 2, 3] as SafetyLevel[]).map(l => (
+        <div className="seg" role="group" aria-label={t("filter.levelLabel")}>
+          {([0, 1, 2, 3] as SafetyLevel[]).map(l => (
             <button key={l} className={minLevel === l ? "on" : ""} onClick={() => setMinLevel(l)}>
-              {t(l === 1 ? "filter.all" : l === 2 ? "filter.protocol" : "filter.gf100")}<b>{counts[l]}</b>
+              {t(l === 0 ? "filter.all" : l === 1 ? "filter.options" : l === 2 ? "filter.protocol" : "filter.gf100")}<b>{levelCounts[l]}</b>
             </button>
           ))}
         </div>
-        <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}><Icon name="check" size={14} />{t("verified")}</button>
+        <div className="seg trustseg" role="group" aria-label={t("filter.trustLabel")}>
+          {TRUST_FILTERS.map(k => (
+            <button key={k} className={trustFilter === k ? "on" : ""} onClick={() => setTrustFilter(k)}>
+              {t(`trustf.${k}` as Key)}<b>{trustCounts[k]}</b>
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="hint">{t("disclaimer")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
+      <div className="hint"><Icon name="alert" size={13} />{t("notice.confirm")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
       <main className={"v-" + view}>
         <section className="list">
           <div className="list-head">
@@ -527,7 +558,7 @@ export default function App() {
                     </div>
                     {sel && (
                       <div className="card-more">
-                        <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 1, verified: false, notes: "", source: "user" }} />
+                        <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 0, sources: ["google"], notes: "" }} />
                         <div className="row">
                           <button className="chip" onClick={e => { e.stopPropagation(); propose(h); }}><Icon name="plus" size={14} />{t("g.propose")}</button>
                           {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
@@ -553,20 +584,18 @@ export default function App() {
                       <div className="card-body">
                         <h3>{c.name}</h3>
                         <div className="meta"><Rating r={c.rating} n={c.ratingCount} />{[pf.address, pf.city].filter(Boolean).join(", ")}</div>
-                        <div className="pills">
-                          {c.hundred && <span className="gsig"><Icon name="check" size={12} />{t("g.hundred")}</span>}
-                          {c.warn && <span className="gsig warn"><Icon name="alert" size={12} />{t("g.warn")}</span>}
-                          {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
-                        </div>
+                        <Tags d={describeCand(c)} lang={lang} extra={c.shop && <span className="gsig shop">{t("g.shop")}</span>} />
+                        <p className="gcount">{c.analyzed > 0 ? t("g.mentionsOf", { n: c.mentions, m: c.analyzed }) : t("g.returnedOnly")}</p>
                         {!sel && c.reviews[0] && <p className="snip"><Highlight text={c.reviews[0].text} /></p>}
                       </div>
-                      <Thumb photo={c.photo} name={c.name} color={c.hundred ? "#5b9bf0" : "#ffa24c"} />
+                      <Thumb photo={c.photo} name={c.name} color={LEVEL_COLOR[0]} />
                     </div>
                     {sel && (
                       <div className="card-more">
-                        {c.mentions > 0 && <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>}
+                        {c.reviews.length > 0 && <p className="testimony">{t("g.testimony")}</p>}
                         {c.reviews.slice(0, 3).map((v, i) => (
-                          <blockquote key={i} className="greview" style={{ marginInline: 0 }}>
+                          <blockquote key={i} className={"greview" + (v.caution ? " caution" : "")} style={{ marginInline: 0 }}>
+                            {v.caution && <b className="cautiontag"><Icon name="alert" size={12} />{t("g.cautionReview")}</b>}
                             <p><Highlight text={v.text} /></p>
                             <small>
                               {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
@@ -579,6 +608,7 @@ export default function App() {
                           <button className="chip" onClick={e => { e.stopPropagation(); propose(c); }}><Icon name="plus" size={14} />{t("g.propose")}</button>
                           {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
                         </div>
+                        <Notice />
                         <p className="src">{t("g.candNote")}</p>
                       </div>
                     )}
@@ -613,12 +643,10 @@ export default function App() {
               <div key={r.id} data-key={r.id} className={"card" + (sel ? " sel" : "")} onClick={() => pick(r.id)}>
                 <div className="card-main">
                   <div className="card-body">
-                    <h3>{r.name}{r.verified && <span className="verified" title={t("verified")}><Icon name="shield" size={15} /></span>}</h3>
+                    <h3>{r.name}{r.verification && <span className="verified" title={t("trustf.verified")}><Icon name="shield" size={15} /></span>}</h3>
                     <div className="meta">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</div>
-                    <div className="pills">
-                      <Badge level={r.level} />
-                      {signals[r.id] && <span className="gsig"><Icon name="check" size={12} />{signals[r.id].hundred ? t("g.hundred") + " · " : ""}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
-                    </div>
+                    <Tags d={describe(r, signals[r.id])} verification={r.verification} lang={lang}
+                      extra={signals[r.id] && signals[r.id].analyzed > 0 && <span className="gsig"><GIcon />{t("g.mentionsOf", { n: signals[r.id].mentions, m: signals[r.id].analyzed })}</span>} />
                   </div>
                   <Thumb photo={photos[r.id] ?? undefined} name={r.name} color={LEVEL_COLOR[r.level]} />
                 </div>
@@ -626,9 +654,10 @@ export default function App() {
                   <div className="card-more">
                     {r.notes && <p className="note">{r.notes}</p>}
                     <p className="src">
-                      {t("card.source", { s: t(`source.${r.source}` as Key) })}
+                      {t("card.source", { s: sourcesText(describe(r, signals[r.id]).sources) })}
                       {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("card.proof")}</a></>}
                     </p>
+                    <Notice />
                     <GoogleBox r={r} />
                   </div>
                 )}
@@ -640,7 +669,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} onPoi={poiClick} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, analyzed: 0, mentions: 0, cautions: 0, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} onPoi={poiClick} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (
@@ -652,7 +681,7 @@ export default function App() {
                 <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={r.id === selId ? 12 : 9}
                   pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_COLOR[r.level], fillOpacity: 1 }}
                   eventHandlers={{ click: () => setSelId(r.id) }}>
-                  <Popup><b>{r.name}</b><br />{t(`level.${r.level}.desc` as Key)}<br />{r.address || t("noAddress")}<br /><small>{t(`source.${r.source}` as Key)}</small></Popup>
+                  <Popup><b>{r.name}</b><br />{t(`level.${r.level}.desc` as Key)}<br />{r.address || t("noAddress")}<br /><small>{trustText(trustOf(r), r.sources, r.verification, lang)}</small></Popup>
                 </CircleMarker>
               ))}
             </MapContainer>
@@ -713,9 +742,10 @@ export default function App() {
               <input name="lat" type="number" step="any" placeholder={t("form.lat")} required defaultValue={(prefill?.lat ?? mapRef.current?.getCenter().lat)?.toFixed(5) ?? "41.3874"} />
               <input name="lng" type="number" step="any" placeholder={t("form.lng")} required defaultValue={(prefill?.lng ?? mapRef.current?.getCenter().lng)?.toFixed(5) ?? "2.1686"} />
             </div>
-            <select name="level" defaultValue={String(prefill?.level ?? 1)}>
-              {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{t(`level.${l}.label` as Key)}</option>)}
+            <select name="level" defaultValue={String(prefill?.level ?? 0)}>
+              {([0, 1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{t(`level.${l}.label` as Key)}</option>)}
             </select>
+            <p className="muted form-hint">{t("form.levelHint")}</p>
             <input name="sourceUrl" type="url" placeholder={t("form.proof")} defaultValue={prefill?.sourceUrl} />
             <textarea name="notes" placeholder={t("form.notes")} rows={3} />
             <div className="row">

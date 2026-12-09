@@ -51,6 +51,8 @@ jobs:
           path: public/data/gf
           key: ${{ steps.osmcache.outputs.cache-primary-key }}
       - run: npm ci
+      - name: Tests (la clasificación debe pasar antes de desplegar)
+        run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

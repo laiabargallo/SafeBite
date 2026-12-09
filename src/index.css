@@ -212,3 +212,30 @@ dialog.admin { width: min(720px, 94vw); max-height: 88vh; overflow: auto; }
 .honest { margin: 30px 0 0; padding: 14px 16px; border: 1.5px dashed #c9b49b; border-radius: 12px; font-size: .9rem; line-height: 1.45; color: var(--ink-2); }
 .honest b { color: var(--ink); }
 .underline-wave { background: linear-gradient(transparent 62%, #ffd35c 62%, #ffd35c 90%, transparent 90%); }
+
+/* ---- Fiabilidad de la información (separada del nivel declarado) ---- */
+.trust { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 6px; font-size: .72rem; font-weight: 600; margin: 0 6px 4px 0; line-height: 1.35; }
+.trust .ic { flex: none; }
+.trust.verified { background: var(--ink); color: #fff; }
+.trust.declared { background: #fff; color: var(--ink-2); border: 1px solid var(--line); }
+.trust.reviews { background: var(--blue-soft); color: var(--blue); border: 1px dashed var(--blue); }
+.trust.insufficient { background: transparent; color: var(--mute); border: 1px dashed #c9bfb2; }
+.pill-lite { display: inline-block; padding: 2px 8px; border-radius: 6px; background: #efe9e0; color: var(--ink-2); font-size: .72rem; font-weight: 600; margin: 0 6px 4px 0; }
+.trustseg { margin-left: 2px; }
+.hint { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hint .ic { flex: none; color: var(--brand-deep); }
+.notice { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 4px; padding: 8px 10px; border-radius: 8px; background: #fff3e2; border: 1px solid #f4d9b0; font-size: .78rem; color: var(--ink-2); line-height: 1.4; }
+.notice .ic { flex: none; margin-top: 2px; color: var(--brand-deep); }
+.testimony { margin: 8px 0 2px; font-size: .74rem; color: var(--mute); font-style: italic; }
+.greview.caution { border-left-color: #e0583a; background: #fff6f3; }
+.cautiontag { display: inline-flex; align-items: center; gap: 4px; font-size: .7rem; color: #b3402a; margin-bottom: 2px; }
+.gp-quote.caution { border-left: 2px solid #e0583a; padding-left: 8px; }
+.gp-quote .cautiontag { display: inline; }
+.gp-notice { margin: 8px 0 4px; padding: 6px 8px; border-radius: 6px; background: #fff3e2; font-size: .7rem; color: #5a4632; line-height: 1.35; }
+.form-hint { margin: -4px 0 0; font-size: .75rem; }
+/* Móvil: los dos grupos de filtros en dos filas (el segundo no queda oculto a la derecha) y aviso compacto */
+.toolbar { flex-wrap: wrap; overflow-x: visible; }
+.seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.seg::-webkit-scrollbar { display: none; }
+.hint { display: block; line-height: 1.4; }
+.hint .ic { display: inline; vertical-align: -2px; margin-right: 6px; }
