@@ -36,3 +36,9 @@ create policy "proponer" on public.places
 
 -- Aprobar, rechazar o verificar se hace desde el panel de Supabase (Table Editor),
 -- que usa un rol con permisos de administrador. Los usuarios no pueden modificar nada.
+
+-- Permisos de acceso a la tabla (Supabase ya no los concede automáticamente).
+-- Las políticas de arriba (RLS) siguen decidiendo QUÉ filas puede ver o crear cada uno.
+grant select on public.places to anon, authenticated;
+grant insert on public.places to authenticated;
+-- Nadie con la clave pública puede modificar ni borrar: no se concede update ni delete.
