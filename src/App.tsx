@@ -10,7 +10,7 @@ import { autocomplete, discoverGoogle, geocode, googleEnabled, photoUrl, placeBy
 import Admin from "./Admin";
 import { adminList, cloudEnabled, fetchApproved, isAdmin, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
-import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
+import { LANGS, setLang, t, useLang, type Key, type Lang, type Vars } from "./i18n";
 
 type Status = { k: Key; v?: Vars };
 
@@ -47,13 +47,41 @@ function GrabMap({ mapRef }: { mapRef: React.MutableRefObject<MapCtl | null> }) 
   return null;
 }
 
-function PhotoBox({ photo }: { photo?: Photo }) {
-  if (!photo) return null;
+const CITIES: { name: Record<Lang, string>; lat: number; lng: number }[] = [
+  { name: { es: "Barcelona", ca: "Barcelona", en: "Barcelona", fr: "Barcelone" }, lat: 41.3874, lng: 2.1686 },
+  { name: { es: "Madrid", ca: "Madrid", en: "Madrid", fr: "Madrid" }, lat: 40.4168, lng: -3.7038 },
+  { name: { es: "Valencia", ca: "València", en: "Valencia", fr: "Valence" }, lat: 39.4699, lng: -0.3763 },
+  { name: { es: "París", ca: "París", en: "Paris", fr: "Paris" }, lat: 48.8566, lng: 2.3522 },
+  { name: { es: "Londres", ca: "Londres", en: "London", fr: "Londres" }, lat: 51.5072, lng: -0.1276 },
+  { name: { es: "Roma", ca: "Roma", en: "Rome", fr: "Rome" }, lat: 41.9028, lng: 12.4964 },
+  { name: { es: "Lisboa", ca: "Lisboa", en: "Lisbon", fr: "Lisbonne" }, lat: 38.7223, lng: -9.1393 },
+  { name: { es: "Nueva York", ca: "Nova York", en: "New York", fr: "New York" }, lat: 40.7128, lng: -74.006 },
+];
+
+function Rating({ r, n }: { r?: number; n?: number }) {
+  if (r == null) return null;
   return (
-    <figure className="gphoto">
-      <img src={photoUrl(photo.name, 600)} alt="" loading="lazy" />
-      {photo.author && <figcaption>📷 {photo.authorUri ? <a href={photo.authorUri} target="_blank" rel="noreferrer">{photo.author}</a> : photo.author}</figcaption>}
-    </figure>
+    <span className="rating">
+      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f5a524" d="M12 2.8l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.6 6.1 20.8l1.2-6.5L2.5 9.7l6.6-.9z" /></svg>
+      {r}{n != null && <em>({n})</em>}
+    </span>
+  );
+}
+
+/** Miniatura: foto de Google si hay; si no, una ficha de color con la inicial. La foto lleva siempre el nombre de su autor. */
+function Thumb({ photo, name, color }: { photo?: Photo; name: string; color?: string }) {
+  if (photo) {
+    return (
+      <div className="thumbwrap">
+        <img className="thumb" src={photoUrl(photo.name, 260)} loading="lazy" alt="" />
+        {photo.author && <small title={photo.author}>© {photo.author}</small>}
+      </div>
+    );
+  }
+  return (
+    <div className="thumbwrap">
+      <div className="thumb ph" style={{ background: `color-mix(in srgb, ${color ?? "#ffa24c"} 28%, white)` }}>{name.trim().charAt(0).toUpperCase()}</div>
+    </div>
   );
 }
 
@@ -89,7 +117,7 @@ export default function App() {
   const [nameBusy, setNameBusy] = useState(false);
   const [sugg, setSugg] = useState<{ id: string; text: string }[]>([]);
   const sessionTok = useRef(crypto.randomUUID());
-  const [view, setView] = useState<"map" | "list">("map");
+  const [view, setView] = useState<"map" | "list">(() => (window.matchMedia("(max-width: 799px)").matches ? "list" : "map"));
   const [admin, setAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [pendingN, setPendingN] = useState(0);
@@ -179,6 +207,8 @@ export default function App() {
       setDiscovering(false);
     }
   }
+
+  const goCity = (c: { lat: number; lng: number }) => { mapRef.current?.setView(c.lat, c.lng, 13); void load(c.lat, c.lng, false); };
 
   // En el móvil, al elegir un sitio de la lista se pasa al mapa para ver dónde está.
   const pick = (id: string) => { setSelId(id); if (window.matchMedia("(max-width: 799px)").matches) setView("map"); };
@@ -281,6 +311,7 @@ export default function App() {
 
   async function load(lat: number, lng: number, fly: boolean) {
     setLoading(true);
+    if (window.matchMedia("(max-width: 799px)").matches) setView("map");
     let found: Restaurant[] = [];
     try {
       if (fly) mapRef.current?.setView(lat, lng, 14);
@@ -383,7 +414,7 @@ export default function App() {
         </div>
       )}
       <header className="topbar">
-        <div className="brand"><Logo size={30} />SafeBite<small>{t("app.subtitle")}</small></div>
+        <div className="brand"><Logo size={30} /><span className="wordmark">Safe<b>Bite</b></span><small>{t("app.subtitle")}</small></div>
         <form className="searchform" onSubmit={searchName}>
           <label className="searchbox">
             <Icon name="search" size={18} />
@@ -420,7 +451,7 @@ export default function App() {
       <main className={"v-" + view}>
         <section className="list">
           <div className="list-head">
-            <span className="status">{t(status.k, status.v)}</span>
+            <span className="status">{status.k === "status.start" ? "" : t(status.k, status.v)}</span>
             <button className="linkbtn" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
           </div>
           {nameBusy && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.searching")}</p>}
@@ -428,18 +459,30 @@ export default function App() {
             <>
               <h3 className="section-title"><GIcon /> {t("g.searchTitle", { q: hits.q })}</h3>
               {hits.list.length === 0 && <p className="muted" style={{ padding: "4px 16px" }}>{t("g.noHits")}</p>}
-              {hits.list.map(h => (
-                <div key={h.gid} data-key={"h" + h.gid} className={"card" + (selId === "h" + h.gid ? " sel" : "")} onClick={() => pick("h" + h.gid)}>
-                  <h3>{h.name}</h3>
-                  <div className="meta">{h.address}{h.rating != null && ` · ★ ${h.rating}${h.ratingCount != null ? ` (${h.ratingCount})` : ""}`}</div>
-                  {selId === "h" + h.gid && <PhotoBox photo={h.photo} />}
-                  <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 1, verified: false, notes: "", source: "user" }} />
-                  <div className="row">
-                    <button className="chip" onClick={e => { e.stopPropagation(); propose(h); }}>{t("g.propose")}</button>
-                    {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
+              {hits.list.map(h => {
+                const sel = selId === "h" + h.gid;
+                const pf = proposalFrom(h, lang);
+                return (
+                  <div key={h.gid} data-key={"h" + h.gid} className={"card" + (sel ? " sel" : "")} onClick={() => pick("h" + h.gid)}>
+                    <div className="card-main">
+                      <div className="card-body">
+                        <h3>{h.name}</h3>
+                        <div className="meta"><Rating r={h.rating} n={h.ratingCount} />{[pf.address, pf.city].filter(Boolean).join(", ")}</div>
+                      </div>
+                      <Thumb photo={h.photo} name={h.name} />
+                    </div>
+                    {sel && (
+                      <div className="card-more">
+                        <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 1, verified: false, notes: "", source: "user" }} />
+                        <div className="row">
+                          <button className="chip" onClick={e => { e.stopPropagation(); propose(h); }}><Icon name="plus" size={14} />{t("g.propose")}</button>
+                          {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </>
           )}
           {discovering && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.discovering")}</p>}
@@ -447,64 +490,95 @@ export default function App() {
           {cands && cands.found.length > 0 && (
             <>
               <h3 className="section-title"><GIcon /> {t("g.candTitle")} · {cands.found.length}</h3>
-              {cands.found.map(c => (
-                <div key={c.gid} data-key={c.gid} className={"card" + (selId === c.gid ? " sel" : "")} onClick={() => pick(c.gid)}>
-                  <h3>{c.name}</h3>
-                  <div>
-                    {c.hundred && <span className="gsig"><Icon name="check" size={12} />{t("g.hundred")}</span>}
-                    {c.warn && <span className="gsig warn"><Icon name="alert" size={12} />{t("g.warn")}</span>}
-                    {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
+              {cands.found.map(c => {
+                const sel = selId === c.gid;
+                const pf = proposalFrom(c, lang);
+                return (
+                  <div key={c.gid} data-key={c.gid} className={"card" + (sel ? " sel" : "")} onClick={() => pick(c.gid)}>
+                    <div className="card-main">
+                      <div className="card-body">
+                        <h3>{c.name}</h3>
+                        <div className="meta"><Rating r={c.rating} n={c.ratingCount} />{[pf.address, pf.city].filter(Boolean).join(", ")}</div>
+                        <div className="pills">
+                          {c.hundred && <span className="gsig"><Icon name="check" size={12} />{t("g.hundred")}</span>}
+                          {c.warn && <span className="gsig warn"><Icon name="alert" size={12} />{t("g.warn")}</span>}
+                          {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
+                        </div>
+                        {!sel && c.reviews[0] && <p className="snip"><Highlight text={c.reviews[0].text} /></p>}
+                      </div>
+                      <Thumb photo={c.photo} name={c.name} color={c.hundred ? "#5b9bf0" : "#ffa24c"} />
+                    </div>
+                    {sel && (
+                      <div className="card-more">
+                        {c.mentions > 0 && <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>}
+                        {c.reviews.slice(0, 3).map((v, i) => (
+                          <blockquote key={i} className="greview" style={{ marginInline: 0 }}>
+                            <p><Highlight text={v.text} /></p>
+                            <small>
+                              {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
+                              {v.authorUri ? <a href={v.authorUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{v.author}</a> : v.author}
+                              {v.when && ` · ${v.when}`}
+                            </small>
+                          </blockquote>
+                        ))}
+                        <div className="row">
+                          <button className="chip" onClick={e => { e.stopPropagation(); propose(c); }}><Icon name="plus" size={14} />{t("g.propose")}</button>
+                          {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
+                        </div>
+                        <p className="src">{t("g.candNote")}</p>
+                      </div>
+                    )}
                   </div>
-                  <div className="meta">{c.address}{c.rating != null && ` · ★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}`}</div>
-                  {c.mentions > 0 && <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>}
-                  {c.reviews.slice(0, 2).map((v, i) => (
-                    <blockquote key={i} className="greview" style={{ marginInline: 0 }}>
-                      <p className="clamp" onClick={e => { e.stopPropagation(); e.currentTarget.classList.toggle("clamp"); }}><Highlight text={v.text} /></p>
-                      <small>
-                        {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
-                        {v.authorUri ? <a href={v.authorUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{v.author}</a> : v.author}
-                        {v.when && ` · ${v.when}`}
-                      </small>
-                    </blockquote>
-                  ))}
-                  {selId === c.gid && <PhotoBox photo={c.photo} />}
-                  <div className="row">
-                    <button className="chip" onClick={e => { e.stopPropagation(); propose(c); }}>{t("g.propose")}</button>
-                    {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
-                  </div>
-                  <p className="src">{t("g.candNote")}</p>
-                </div>
-              ))}
+                );
+              })}
             </>
           )}
           {filtered.length === 0 && items.length > 0 && <p className="muted" style={{ padding: "12px 16px" }}>{t("list.noResults")}</p>}
           {items.length === 0 && !(cands && cands.found.length) && !hits && (
-            <div className="empty">
-              <h2>{t("empty.title")}</h2>
-              <p>{t("empty.text")}</p>
-              <div className="btn-row">
-                <button className="btn" disabled={loading} onClick={nearMe}><Icon name="locate" size={16} />{t("nearMe")}</button>
-                <button className="btn ghost" disabled={loading} onClick={searchHere}><Icon name="search" size={16} />{t("searchHere")}</button>
+            <div className="hero">
+              <h2>{t("hero.title")}</h2>
+              <p className="hero-text">{t("hero.text")}</p>
+              <button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button>
+              <p className="hero-try">{t("hero.try")}</p>
+              <div className="city-row">
+                {CITIES.map(c => <button key={c.name.en} className="city" disabled={loading} onClick={() => goCity(c)}>{c.name[lang]}</button>)}
               </div>
+              <ul className="features">
+                <li><span className="fi blue"><Icon name="check" size={16} /></span><div><b>{t("hero.v1t")}</b><span>{t("hero.v1d")}</span></div></li>
+                <li><span className="fi yellow"><GIcon /></span><div><b>{t("hero.v2t")}</b><span>{t("hero.v2d")}</span></div></li>
+                <li><span className="fi orange"><Icon name="shield" size={16} /></span><div><b>{t("hero.v3t")}</b><span>{t("hero.v3d")}</span></div></li>
+              </ul>
             </div>
           )}
           {filtered.length > 0 && <h3 className="section-title">SafeBite · {filtered.length}</h3>}
-          {filtered.map(r => (
-            <div key={r.id} data-key={r.id} className={"card" + (r.id === selId ? " sel" : "")} onClick={() => pick(r.id)}>
-              <h3>{r.name}{r.verified && <span className="verified" title={t("verified")}><Icon name="shield" size={15} /></span>}</h3>
-              <div>
-                <Badge level={r.level} />
-                {signals[r.id] && <span className="gsig"><Icon name="check" size={12} />{signals[r.id].hundred ? t("g.hundred") + " · " : ""}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
+          {filtered.map(r => {
+            const sel = r.id === selId;
+            return (
+              <div key={r.id} data-key={r.id} className={"card" + (sel ? " sel" : "")} onClick={() => pick(r.id)}>
+                <div className="card-main">
+                  <div className="card-body">
+                    <h3>{r.name}{r.verified && <span className="verified" title={t("verified")}><Icon name="shield" size={15} /></span>}</h3>
+                    <div className="meta">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</div>
+                    <div className="pills">
+                      <Badge level={r.level} />
+                      {signals[r.id] && <span className="gsig"><Icon name="check" size={12} />{signals[r.id].hundred ? t("g.hundred") + " · " : ""}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
+                    </div>
+                  </div>
+                  <Thumb name={r.name} color={LEVEL_COLOR[r.level]} />
+                </div>
+                {sel && (
+                  <div className="card-more">
+                    {r.notes && <p className="note">{r.notes}</p>}
+                    <p className="src">
+                      {t("card.source", { s: t(`source.${r.source}` as Key) })}
+                      {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("card.proof")}</a></>}
+                    </p>
+                    <GoogleBox r={r} />
+                  </div>
+                )}
               </div>
-              <div className="meta">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</div>
-              {r.notes && <p className="note">{r.notes}</p>}
-              <p className="src">
-                {t("card.source", { s: t(`source.${r.source}` as Key) })}
-                {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("card.proof")}</a></>}
-              </p>
-              <GoogleBox r={r} />
-            </div>
-          ))}
+            );
+          })}
           <div className="build">v{__BUILD__}</div>
         </section>
         <section className="map">

@@ -44,6 +44,17 @@ function popup(lines: (string | { href: string; text: string })[], photo?: { nam
   return div;
 }
 
+/** Chincheta propia (SVG): maciza = sitio de SafeBite/OpenStreetMap con su color de nivel; hueca = descubierto en reseñas de Google. */
+function pin(color: string, opts: { hollow: boolean; selected: boolean }): google.maps.Icon {
+  const k = opts.selected ? 1.3 : 1;
+  const w = Math.round(30 * k), h = Math.round(40 * k);
+  const body = "M15 1.5C7.9 1.5 2.2 7.2 2.2 14.3c0 9.4 12.8 24.2 12.8 24.2s12.8-14.8 12.8-24.2C27.8 7.2 22.1 1.5 15 1.5z";
+  const svg = opts.hollow
+    ? `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 30 40"><path d="${body}" fill="#fff" stroke="${color}" stroke-width="3"/><circle cx="15" cy="14.3" r="4.6" fill="${color}"/></svg>`
+    : `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 30 40"><path d="${body}" fill="${color}" stroke="${opts.selected ? "#2b2118" : "#fff"}" stroke-width="2.2"/><circle cx="15" cy="14.3" r="5" fill="#fff"/></svg>`;
+  return { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h), anchor: new google.maps.Point(w / 2, h - 1) };
+}
+
 function el_(tag: string, cls?: string, text?: string): HTMLElement {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -130,9 +141,18 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
       const m = new Map(el.current, { center: { lat: 41.3874, lng: 2.1686 }, zoom: 13, streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false, gestureHandling: "greedy",
         // Mapa más limpio: sin los negocios de Google, que competían con las chinchetas de SafeBite
         styles: [
+          { elementType: "geometry", stylers: [{ color: "#f7f1e6" }] },
+          { elementType: "labels.text.fill", stylers: [{ color: "#8a7b6b" }] },
+          { elementType: "labels.text.stroke", stylers: [{ color: "#fffaf1" }] },
+          { featureType: "water", elementType: "geometry", stylers: [{ color: "#cfe3ec" }] },
+          { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#f1ead9" }] },
+          { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#e4ecd3" }] },
+          { featureType: "road", elementType: "geometry", stylers: [{ color: "#ffffff" }] },
+          { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#efe4d2" }] },
+          { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#ffe7b3" }] },
           { featureType: "poi.business", stylers: [{ visibility: "off" }] },
           { featureType: "poi.attraction", stylers: [{ visibility: "off" }] },
-          { featureType: "transit.station", stylers: [{ visibility: "off" }] },
+          { featureType: "transit", stylers: [{ visibility: "off" }] },
           { featureType: "road", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
         ] });
       map.current = m;
@@ -160,13 +180,11 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
     markers.current = [];
     reg.current = {};
     // Punto macizo = sitio de SafeBite/OpenStreetMap. Anillo hueco = descubierto en reseñas de Google (sin comprobar).
-    const add = (key: string, lat: number, lng: number, color: string, scale: number, hollow: boolean, content: HTMLElement, click?: () => void) => {
+    const add = (key: string, lat: number, lng: number, color: string, _scale: number, hollow: boolean, content: HTMLElement, click?: () => void) => {
       const sel = key === selId;
       const mk = new google.maps.Marker({
         map: m, position: { lat, lng }, zIndex: sel ? 999 : undefined,
-        icon: hollow
-          ? { path: google.maps.SymbolPath.CIRCLE, scale: scale - 1, fillColor: "#ffffff", fillOpacity: 1, strokeColor: color, strokeWeight: 3.5 }
-          : { path: google.maps.SymbolPath.CIRCLE, scale, fillColor: color, fillOpacity: 1, strokeColor: sel ? "#14161a" : "#ffffff", strokeWeight: sel ? 3 : 2 },
+        icon: pin(color, { hollow, selected: sel }),
       });
       mk.addListener("click", () => { click?.(); info.current?.setContent(content); info.current?.open({ map: m, anchor: mk }); });
       markers.current.push(mk);
@@ -177,7 +195,7 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
         popup([r.name, t(`level.${r.level}.desc` as never), r.address || t("noAddress")]), () => selectRef.current(r.id));
     }
     for (const c of cands) {
-      add(c.gid, c.lat, c.lng, c.hundred ? "#2563eb" : "#6b7280", c.gid === selId ? 12 : 8, true,
+      add(c.gid, c.lat, c.lng, c.hundred ? "#5b9bf0" : "#a89888", c.gid === selId ? 12 : 8, true,
         candPopup(c, x => proposeRef.current(x)),
         () => selectRef.current(c.gid));
     }

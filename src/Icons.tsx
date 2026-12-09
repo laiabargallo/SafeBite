@@ -26,11 +26,13 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof P; siz
   );
 }
 
-/** Marca provisional de SafeBite: un cuadrado redondeado con un mordisco. */
+/** Marca provisional de SafeBite: una chincheta de mapa con un check (lugar seguro). */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path fill="#E5484D" fillRule="evenodd" d="M9 2h14a7 7 0 0 1 7 7v14a7 7 0 0 1-7 7H9a7 7 0 0 1-7-7V9a7 7 0 0 1 7-7zm13.5 3.5a4.5 4.5 0 1 0 4 4 2.5 2.5 0 0 1-4-4z" />
+      <defs><linearGradient id="sbg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#FFD86B" /><stop offset="1" stopColor="#FFA04D" /></linearGradient></defs>
+      <path fill="url(#sbg)" d="M16 2.5C9.6 2.5 4.5 7.6 4.5 13.9c0 7.7 11.5 15.6 11.5 15.6s11.5-7.9 11.5-15.6C27.5 7.6 22.4 2.5 16 2.5z" />
+      <path d="M10.8 14.2l3.7 3.7 6.8-7.3" stroke="#2b2118" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
