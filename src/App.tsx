@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
 import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -12,7 +12,21 @@ function FlyTo({ r }: { r?: Restaurant }) {
 }
 
 function GrabMap({ mapRef }: { mapRef: React.MutableRefObject<LeafletMap | null> }) {
-  mapRef.current = useMap();
+  const map = useMap();
+  mapRef.current = map;
+  useEffect(() => {
+    // Leaflet no se entera solo de cambios de tamaño del contenedor: recalcula.
+    const el = map.getContainer();
+    const refresh = () => map.invalidateSize();
+    const ro = new ResizeObserver(refresh);
+    ro.observe(el);
+    window.addEventListener("orientationchange", refresh);
+    refresh();
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("orientationchange", refresh);
+    };
+  }, [map]);
   return null;
 }
 
