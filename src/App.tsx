@@ -44,6 +44,7 @@ export default function App() {
   const [onlyVerified, setOnlyVerified] = useState(false);
   const [selId, setSelId] = useState<string>();
   const [adding, setAdding] = useState(false);
+  const [exportText, setExportText] = useState<string>();
 
   useEffect(() => {
     // Locales comprobados por SafeBite: se editan en public/locales.json
@@ -77,7 +78,7 @@ export default function App() {
       if (fly) mapRef.current?.setView([lat, lng], 14);
       let found: Restaurant[] = [];
       let usedKm = 0;
-      for (const km of [1, 3, 10, 30]) {
+      for (const km of [3, 10, 30]) {
         setStatus(`Buscando restaurantes sin gluten en ${km} km…`);
         found = await searchGlutenFree(lat, lng, km * 1000);
         usedKm = km;
@@ -91,7 +92,6 @@ export default function App() {
       if (found.length > 0) {
         setStatus(`${found.length} sitios en ${usedKm} km (datos de OpenStreetMap).`);
         if (usedKm > 3) mapRef.current?.setZoom(usedKm === 10 ? 12 : 10);
-        else if (usedKm === 1) mapRef.current?.setZoom(15);
       } else {
         setStatus("OpenStreetMap no tiene ningún local sin gluten marcado en 30 km. Es falta de datos, no un error: puedes proponer uno con «+ Proponer».");
       }
@@ -99,6 +99,21 @@ export default function App() {
       setStatus("Error al consultar OpenStreetMap: " + (e instanceof Error ? e.message : String(e)));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function copyList() {
+    const rows = filtered.map(r => [
+      r.name, r.address, r.city, LEVEL_INFO[r.level].label, SOURCE_LABEL[r.source],
+      r.sourceUrl ?? "", `${r.lat.toFixed(5)},${r.lng.toFixed(5)}`,
+    ].join("\t"));
+    const header = ["Nombre", "Dirección", "Ciudad", "Nivel", "Fuente", "Enlace", "Coordenadas"].join("\t");
+    const text = [header, ...rows].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus(`Copiados ${rows.length} locales. Pégalos en una hoja de cálculo o en un mensaje.`);
+    } catch {
+      setExportText(text); // el navegador no deja copiar: se muestra para copiar a mano
     }
   }
 
@@ -155,6 +170,7 @@ export default function App() {
             {(l === 1 ? "Todos" : l === 2 ? "Protocolo+" : "100% sin gluten") + ` (${counts[l]})`}
           </button>
         ))}
+        <button className="chip" disabled={filtered.length === 0} onClick={copyList}>📋 Copiar lista ({filtered.length})</button>
         <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}>✔ Verificados</button>
       </div>
       <div className="status">{status}<span className="build"> · v{__BUILD__}</span></div>
@@ -196,6 +212,16 @@ export default function App() {
           </MapContainer>
         </section>
       </main>
+
+      {exportText && (
+        <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setExportText(undefined)}>
+          <form onSubmit={e => { e.preventDefault(); setExportText(undefined); }}>
+            <h3 style={{ margin: 0 }}>Copia la lista</h3>
+            <textarea readOnly rows={10} value={exportText} onFocus={e => e.currentTarget.select()} />
+            <div className="row"><button className="primary">Cerrar</button></div>
+          </form>
+        </dialog>
+      )}
 
       {adding && (
         <dialog open ref={el => { if (el && !el.open) el.showModal(); }} onClose={() => setAdding(false)}>
