@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaf
 import "leaflet/dist/leaflet.css";
 import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
+import { Icon, Logo } from "./Icons";
 import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
 import { autocomplete, discoverGoogle, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
@@ -57,7 +58,7 @@ function PhotoBox({ photo }: { photo?: Photo }) {
 }
 
 function Badge({ level }: { level: SafetyLevel }) {
-  return <span className="badge" style={{ background: LEVEL_COLOR[level] }}>{t(`level.${level}.label` as Key)}</span>;
+  return <span className="pill" style={{ ["--c" as string]: LEVEL_COLOR[level] }}><i />{t(`level.${level}.label` as Key)}</span>;
 }
 
 export default function App() {
@@ -88,6 +89,7 @@ export default function App() {
   const [nameBusy, setNameBusy] = useState(false);
   const [sugg, setSugg] = useState<{ id: string; text: string }[]>([]);
   const sessionTok = useRef(crypto.randomUUID());
+  const [view, setView] = useState<"map" | "list">("map");
   const [admin, setAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [pendingN, setPendingN] = useState(0);
@@ -177,6 +179,9 @@ export default function App() {
       setDiscovering(false);
     }
   }
+
+  // En el móvil, al elegir un sitio de la lista se pasa al mapa para ver dónde está.
+  const pick = (id: string) => { setSelId(id); if (window.matchMedia("(max-width: 799px)").matches) setView("map"); };
 
   // La lista se desplaza sola hasta el sitio elegido (en el mapa o en la lista) para saber cuál es.
   useEffect(() => {
@@ -377,120 +382,135 @@ export default function App() {
           <button onClick={() => { const u = new URL(location.href); u.searchParams.set("v", String(Date.now())); location.replace(u.toString()); }}>{t("update.btn")}</button>
         </div>
       )}
-      <header>
-        <h1>🌾 SafeBite <small>{t("app.subtitle")}</small></h1>
-        <div className="head-right">
-          <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
-            {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
-          </select>
-          {admin && <button className="add-btn" onClick={() => setAdminOpen(true)}>🛡 Moderar{pendingN > 0 && <span className="admin-badge">{pendingN}</span>}</button>}
-          <button className="add-btn" onClick={() => void openAdd()}>{t("add")}</button>
-        </div>
-      </header>
-      <div className="disclaimer">{t("disclaimer")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
-      <div className="filters">
-        <button className="chip on" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
-        <button className="chip" disabled={loading} onClick={searchHere}>{t("searchHere")}</button>
+      <header className="topbar">
+        <div className="brand"><Logo size={30} />SafeBite<small>{t("app.subtitle")}</small></div>
         <form className="searchform" onSubmit={searchName}>
-          <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} onBlur={() => setTimeout(() => setSugg([]), 150)} />
+          <label className="searchbox">
+            <Icon name="search" size={18} />
+            <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} onBlur={() => setTimeout(() => setSugg([]), 150)} />
+          </label>
           {sugg.length > 0 && (
             <ul className="suggest">
-              {sugg.map(sg => <li key={sg.id}><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSuggestion(sg)}>🔎 {sg.text}</button></li>)}
+              {sugg.map(sg => <li key={sg.id}><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSuggestion(sg)}><Icon name="pin" size={16} />{sg.text}</button></li>)}
             </ul>
           )}
         </form>
-        {([1, 2, 3] as SafetyLevel[]).map(l => (
-          <button key={l} className={"chip" + (minLevel === l ? " on" : "")} onClick={() => setMinLevel(l)}>
-            {t(l === 1 ? "filter.all" : l === 2 ? "filter.protocol" : "filter.gf100") + ` (${counts[l]})`}
-          </button>
-        ))}
-        <button className="chip" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
-        <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}>{t("verified")}</button>
+        <div className="topright">
+          <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
+            {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
+          </select>
+          {admin && <button className="btn ghost" onClick={() => setAdminOpen(true)}><Icon name="shield" size={16} /><span>Moderar</span>{pendingN > 0 && <span className="badge-n">{pendingN}</span>}</button>}
+          {cloudEnabled && (user
+            ? <button className="btn ghost" title={user.email ?? ""} onClick={() => signOut()}>{t("login.signout")}</button>
+            : <button className="btn ghost" onClick={() => { setLoginMsg(undefined); setLoginOpen(true); }}>{t("signin")}</button>)}
+          <button className="btn add" onClick={() => void openAdd()}><Icon name="plus" size={16} /><span>{t("add")}</span></button>
+        </div>
+      </header>
+      <div className="toolbar">
+        <div className="seg">
+          {([1, 2, 3] as SafetyLevel[]).map(l => (
+            <button key={l} className={minLevel === l ? "on" : ""} onClick={() => setMinLevel(l)}>
+              {t(l === 1 ? "filter.all" : l === 2 ? "filter.protocol" : "filter.gf100")}<b>{counts[l]}</b>
+            </button>
+          ))}
+        </div>
+        <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}><Icon name="check" size={14} />{t("verified")}</button>
       </div>
-      <div className="status">{t(status.k, status.v)}<span className="build"> · v{__BUILD__}</span>
-        {user && <> · {user.email} · <a href="#" onClick={e => { e.preventDefault(); signOut(); }}>{t("login.signout")}</a></>}
-      </div>
-      <main>
+      <div className="hint">{t("disclaimer")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
+      <main className={"v-" + view}>
         <section className="list">
-          {nameBusy && <p className="muted"><GIcon /> {t("g.searching")}</p>}
+          <div className="list-head">
+            <span className="status">{t(status.k, status.v)}</span>
+            <button className="linkbtn" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
+          </div>
+          {nameBusy && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.searching")}</p>}
           {hits && (
-            <div className="cands">
-              <h3 className="cands-title"><GIcon /> {t("g.searchTitle", { q: hits.q })}</h3>
-              {hits.list.length === 0 && <p className="muted">{t("g.noHits")}</p>}
+            <>
+              <h3 className="section-title"><GIcon /> {t("g.searchTitle", { q: hits.q })}</h3>
+              {hits.list.length === 0 && <p className="muted" style={{ padding: "4px 16px" }}>{t("g.noHits")}</p>}
               {hits.list.map(h => (
-                <div key={h.gid} data-key={"h" + h.gid} className={"card cand" + (selId === "h" + h.gid ? " sel" : "")} onClick={() => setSelId("h" + h.gid)}>
+                <div key={h.gid} data-key={"h" + h.gid} className={"card" + (selId === "h" + h.gid ? " sel" : "")} onClick={() => pick("h" + h.gid)}>
                   <h3>{h.name}</h3>
-                  <span className="muted">{h.address}{h.rating != null && ` · ★ ${h.rating}${h.ratingCount != null ? ` (${h.ratingCount})` : ""}`}</span>
+                  <div className="meta">{h.address}{h.rating != null && ` · ★ ${h.rating}${h.ratingCount != null ? ` (${h.ratingCount})` : ""}`}</div>
                   {selId === "h" + h.gid && <PhotoBox photo={h.photo} />}
                   <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 1, verified: false, notes: "", source: "user" }} />
-                  <div className="row" style={{ marginTop: 6 }}>
-                    {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}
-                    <button className="chip" onClick={() => propose(h)}>{t("g.propose")}</button>
+                  <div className="row">
+                    <button className="chip" onClick={e => { e.stopPropagation(); propose(h); }}>{t("g.propose")}</button>
+                    {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
                   </div>
                 </div>
               ))}
-            </div>
+            </>
           )}
-          {discovering && <p className="muted"><GIcon /> {t("g.discovering")}</p>}
-          {discErr && <p className="muted">{t("g.error", { detail: discErr })}</p>}
+          {discovering && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.discovering")}</p>}
+          {discErr && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.error", { detail: discErr })}</p>}
           {cands && cands.found.length > 0 && (
-            <div className="cands">
-              <h3 className="cands-title"><GIcon /> {t("g.candTitle")} ({cands.found.length})</h3>
+            <>
+              <h3 className="section-title"><GIcon /> {t("g.candTitle")} · {cands.found.length}</h3>
               {cands.found.map(c => (
-                <div key={c.gid} data-key={c.gid} className={"card cand" + (selId === c.gid ? " sel" : "")} onClick={() => setSelId(c.gid)}>
+                <div key={c.gid} data-key={c.gid} className={"card" + (selId === c.gid ? " sel" : "")} onClick={() => pick(c.gid)}>
                   <h3>{c.name}</h3>
-                  {c.warn && <span className="gsig warn">⚠ {t("g.warn")}</span>}
-                  {c.hundred && <span className="gsig">✔ {t("g.hundred")}</span>}
-                  {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
-                  <span className="muted">{c.address}{c.rating != null && ` · ★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}`}</span>
+                  <div>
+                    {c.hundred && <span className="gsig"><Icon name="check" size={12} />{t("g.hundred")}</span>}
+                    {c.warn && <span className="gsig warn"><Icon name="alert" size={12} />{t("g.warn")}</span>}
+                    {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
+                  </div>
+                  <div className="meta">{c.address}{c.rating != null && ` · ★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}`}</div>
                   {c.mentions > 0 && <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>}
                   {c.reviews.slice(0, 2).map((v, i) => (
-                    <blockquote key={i} className="greview">
-                      <p className="clamp" onClick={e => e.currentTarget.classList.toggle("clamp")}><Highlight text={v.text} /></p>
+                    <blockquote key={i} className="greview" style={{ marginInline: 0 }}>
+                      <p className="clamp" onClick={e => { e.stopPropagation(); e.currentTarget.classList.toggle("clamp"); }}><Highlight text={v.text} /></p>
                       <small>
                         {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
-                        {v.authorUri ? <a href={v.authorUri} target="_blank" rel="noreferrer">{v.author}</a> : v.author}
+                        {v.authorUri ? <a href={v.authorUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{v.author}</a> : v.author}
                         {v.when && ` · ${v.when}`}
                       </small>
                     </blockquote>
                   ))}
                   {selId === c.gid && <PhotoBox photo={c.photo} />}
-                  <small className="muted">{t("g.candNote")}</small>
-                  <div className="row" style={{ marginTop: 6 }}>
-                    {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}
-                    <button className="chip" onClick={() => propose(c)}>{t("g.propose")}</button>
+                  <div className="row">
+                    <button className="chip" onClick={e => { e.stopPropagation(); propose(c); }}>{t("g.propose")}</button>
+                    {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
                   </div>
+                  <p className="src">{t("g.candNote")}</p>
                 </div>
               ))}
-            </div>
+            </>
           )}
-          {filtered.length === 0 && items.length > 0 && <p className="muted">{t("list.noResults")}</p>}
-          {items.length === 0 && (
+          {filtered.length === 0 && items.length > 0 && <p className="muted" style={{ padding: "12px 16px" }}>{t("list.noResults")}</p>}
+          {items.length === 0 && !(cands && cands.found.length) && !hits && (
             <div className="empty">
-              <p><b>{t("empty.title")}</b></p>
-              <p className="muted">{t("empty.text")}</p>
-              <button className="primary-btn" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
+              <h2>{t("empty.title")}</h2>
+              <p>{t("empty.text")}</p>
+              <div className="btn-row">
+                <button className="btn" disabled={loading} onClick={nearMe}><Icon name="locate" size={16} />{t("nearMe")}</button>
+                <button className="btn ghost" disabled={loading} onClick={searchHere}><Icon name="search" size={16} />{t("searchHere")}</button>
+              </div>
             </div>
           )}
+          {filtered.length > 0 && <h3 className="section-title">SafeBite · {filtered.length}</h3>}
           {filtered.map(r => (
-            <div key={r.id} data-key={r.id} className={"card" + (r.id === selId ? " sel" : "")} onClick={() => setSelId(r.id)}>
-              <h3>{r.name} {r.verified && "✔"}</h3>
-              <Badge level={r.level} />
-              {signals[r.id] && <span className="gsig">{signals[r.id].hundred ? "✔ " + t("g.hundred") + " · " : "✔ "}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
-              <span className="muted">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</span>
-              {r.notes && <p className="muted" style={{ margin: "6px 0 0" }}>{r.notes}</p>}
-              <p className="muted" style={{ margin: "6px 0 0", fontSize: ".75rem" }}>
+            <div key={r.id} data-key={r.id} className={"card" + (r.id === selId ? " sel" : "")} onClick={() => pick(r.id)}>
+              <h3>{r.name}{r.verified && <span className="verified" title={t("verified")}><Icon name="shield" size={15} /></span>}</h3>
+              <div>
+                <Badge level={r.level} />
+                {signals[r.id] && <span className="gsig"><Icon name="check" size={12} />{signals[r.id].hundred ? t("g.hundred") + " · " : ""}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
+              </div>
+              <div className="meta">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</div>
+              {r.notes && <p className="note">{r.notes}</p>}
+              <p className="src">
                 {t("card.source", { s: t(`source.${r.source}` as Key) })}
                 {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("card.proof")}</a></>}
               </p>
               <GoogleBox r={r} />
             </div>
           ))}
+          <div className="build">v{__BUILD__}</div>
         </section>
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={setSelId} onPropose={propose} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (
@@ -507,8 +527,13 @@ export default function App() {
               ))}
             </MapContainer>
           )}
+          <div className="map-top"><button className="float-btn" disabled={loading} onClick={searchHere}><Icon name="search" size={16} />{t("searchHere")}</button></div>
+          <button className="locate" aria-label={t("nearMe")} title={t("nearMe")} disabled={loading} onClick={nearMe}><Icon name="locate" size={20} /></button>
         </section>
       </main>
+      <button className="btn view-toggle" onClick={() => setView(v => (v === "map" ? "list" : "map"))}>
+        <Icon name={view === "map" ? "list" : "map"} size={16} />{view === "map" ? `${t("view.list")} · ${filtered.length + (cands?.found.length ?? 0)}` : t("view.map")}
+      </button>
 
       {adminOpen && admin && <Admin onClose={() => setAdminOpen(false)} onChanged={() => { void reloadCloud(); void refreshAdmin(); }} />}
 

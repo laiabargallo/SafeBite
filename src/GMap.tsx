@@ -75,8 +75,8 @@ function candPopup(c: Candidate, onPropose: (c: Candidate) => void): HTMLElement
   const meta = [c.rating != null ? `★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}` : "", c.address].filter(Boolean).join(" · ");
   if (meta) root.appendChild(el_("div", "gp-meta", meta));
   const badges = el_("div", "gp-badges");
-  if (c.hundred) badges.appendChild(el_("span", "gsig", "✔ " + t("g.hundred")));
-  if (c.warn) badges.appendChild(el_("span", "gsig warn", "⚠ " + t("g.warn")));
+  if (c.hundred) badges.appendChild(el_("span", "gsig", t("g.hundred")));
+  if (c.warn) badges.appendChild(el_("span", "gsig warn", t("g.warn")));
   if (badges.childNodes.length) root.appendChild(badges);
   if (c.mentions > 0) root.appendChild(el_("div", "gp-count", t("g.mentions", { n: c.mentions, m: 5 })));
   c.reviews.slice(0, 2).forEach(v => root.appendChild(highlighted(v.text)));
@@ -127,7 +127,14 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
       const { Map } = (await google.maps.importLibrary("maps")) as google.maps.MapsLibrary;
       await google.maps.importLibrary("marker");
       if (dead || !el.current) return;
-      const m = new Map(el.current, { center: { lat: 41.3874, lng: 2.1686 }, zoom: 13, streetViewControl: false, mapTypeControl: false, fullscreenControl: false });
+      const m = new Map(el.current, { center: { lat: 41.3874, lng: 2.1686 }, zoom: 13, streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: false, gestureHandling: "greedy",
+        // Mapa más limpio: sin los negocios de Google, que competían con las chinchetas de SafeBite
+        styles: [
+          { featureType: "poi.business", stylers: [{ visibility: "off" }] },
+          { featureType: "poi.attraction", stylers: [{ visibility: "off" }] },
+          { featureType: "transit.station", stylers: [{ visibility: "off" }] },
+          { featureType: "road", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
+        ] });
       map.current = m;
       info.current = new google.maps.InfoWindow({ maxWidth: 300 });
       ctl.current = {
@@ -152,10 +159,14 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
     markers.current.forEach(x => x.setMap(null));
     markers.current = [];
     reg.current = {};
-    const add = (key: string, lat: number, lng: number, color: string, scale: number, dashed: boolean, content: HTMLElement, click?: () => void) => {
+    // Punto macizo = sitio de SafeBite/OpenStreetMap. Anillo hueco = descubierto en reseñas de Google (sin comprobar).
+    const add = (key: string, lat: number, lng: number, color: string, scale: number, hollow: boolean, content: HTMLElement, click?: () => void) => {
+      const sel = key === selId;
       const mk = new google.maps.Marker({
-        map: m, position: { lat, lng },
-        icon: { path: google.maps.SymbolPath.CIRCLE, scale, fillColor: color, fillOpacity: 1, strokeColor: dashed ? "#333" : "#fff", strokeWeight: dashed ? 2 : 2 },
+        map: m, position: { lat, lng }, zIndex: sel ? 999 : undefined,
+        icon: hollow
+          ? { path: google.maps.SymbolPath.CIRCLE, scale: scale - 1, fillColor: "#ffffff", fillOpacity: 1, strokeColor: color, strokeWeight: 3.5 }
+          : { path: google.maps.SymbolPath.CIRCLE, scale, fillColor: color, fillOpacity: 1, strokeColor: sel ? "#14161a" : "#ffffff", strokeWeight: sel ? 3 : 2 },
       });
       mk.addListener("click", () => { click?.(); info.current?.setContent(content); info.current?.open({ map: m, anchor: mk }); });
       markers.current.push(mk);
@@ -166,7 +177,7 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, on
         popup([r.name, t(`level.${r.level}.desc` as never), r.address || t("noAddress")]), () => selectRef.current(r.id));
     }
     for (const c of cands) {
-      add(c.gid, c.lat, c.lng, c.hundred ? "#2e7d32" : "#757575", c.gid === selId ? 12 : 8, true,
+      add(c.gid, c.lat, c.lng, c.hundred ? "#2563eb" : "#6b7280", c.gid === selId ? 12 : 8, true,
         candPopup(c, x => proposeRef.current(x)),
         () => selectRef.current(c.gid));
     }

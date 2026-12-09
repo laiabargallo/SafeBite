@@ -23,4 +23,4 @@ export interface Restaurant {
 }
 
 // Los textos de cada nivel están en i18n.ts (level.N.label / level.N.desc)
-export const LEVEL_COLOR: Record<SafetyLevel, string> = { 1: "#e0a100", 2: "#2f8f5b", 3: "#1565c0" };
+export const LEVEL_COLOR: Record<SafetyLevel, string> = { 1: "#F59E0B", 2: "#8B5CF6", 3: "#2563EB" };
