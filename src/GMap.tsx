@@ -63,7 +63,7 @@ function highlighted(text: string, max = 170): HTMLElement {
 }
 
 /** Ficha de un sitio descubierto en reseñas: foto, datos y POR QUÉ aparece (las reseñas que hablan de gluten). */
-function candPopup(c: Candidate): HTMLElement {
+function candPopup(c: Candidate, onPropose: (c: Candidate) => void): HTMLElement {
   const root = el_("div", "gp");
   if (c.photo) {
     const img = document.createElement("img");
@@ -81,6 +81,10 @@ function candPopup(c: Candidate): HTMLElement {
   if (c.mentions > 0) root.appendChild(el_("div", "gp-count", t("g.mentions", { n: c.mentions, m: 5 })));
   c.reviews.slice(0, 2).forEach(v => root.appendChild(highlighted(v.text)));
   root.appendChild(el_("div", "gp-note", t("g.candNote")));
+  const btn = el_("button", "gp-btn", t("g.propose")) as HTMLButtonElement;
+  btn.type = "button";
+  btn.onclick = () => onPropose(c);
+  root.appendChild(btn);
   if (c.mapsUri) {
     const a = el_("a", "gp-link", t("g.open") + " ↗") as HTMLAnchorElement;
     a.href = c.mapsUri; a.target = "_blank"; a.rel = "noreferrer";
@@ -94,11 +98,12 @@ interface Props {
   cands: Candidate[];
   selId?: string;
   onSelect: (id: string) => void;
+  onPropose: (c: Candidate) => void;
   ctl: React.MutableRefObject<MapCtl | null>;
   onFail: () => void;
 }
 
-export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Props) {
+export default function GMap({ items, cands, selId, onSelect, onPropose, ctl, onFail }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<google.maps.Map | null>(null);
   const info = useRef<google.maps.InfoWindow | null>(null);
@@ -109,6 +114,8 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
   failRef.current = onFail;
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const proposeRef = useRef(onPropose);
+  proposeRef.current = onPropose;
   const selectRef = useRef(onSelect);
   selectRef.current = onSelect;
 
@@ -160,7 +167,7 @@ export default function GMap({ items, cands, selId, onSelect, ctl, onFail }: Pro
     }
     for (const c of cands) {
       add(c.gid, c.lat, c.lng, c.hundred ? "#2e7d32" : "#757575", c.gid === selId ? 12 : 8, true,
-        candPopup(c),
+        candPopup(c, x => proposeRef.current(x)),
         () => selectRef.current(c.gid));
     }
   }, [items, cands, selId, ready]);

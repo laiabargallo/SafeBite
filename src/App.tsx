@@ -5,7 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
 import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
-import { autocomplete, discoverGoogle, googleEnabled, photoUrl, placeById, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
+import { autocomplete, discoverGoogle, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
 import { cloudEnabled, fetchApproved, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
 import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
@@ -87,7 +87,7 @@ export default function App() {
   const [nameBusy, setNameBusy] = useState(false);
   const [sugg, setSugg] = useState<{ id: string; text: string }[]>([]);
   const sessionTok = useRef(crypto.randomUUID());
-  const [prefill, setPrefill] = useState<{ name: string; sourceUrl: string }>();
+  const [prefill, setPrefill] = useState<Proposal>();
 
   useEffect(() => {
     // ¿Hay una versión más nueva publicada? Se comprueba al abrir y al volver a la pestaña.
@@ -136,12 +136,20 @@ export default function App() {
     }
   }
 
-  function openAdd(pf?: { name: string; sourceUrl: string }) {
+  async function openAdd(pf?: Proposal) {
+    if (cloudEnabled && !user) { setPrefill(pf); setLoginMsg(undefined); setLoginOpen(true); return; }
+    if (pf && pf.lat == null) {
+      // coordenadas de OpenStreetMap a partir de la dirección (no se copian de Google)
+      setStatus({ k: "form.preparing" });
+      const g = await geocode(pf, lang);
+      pf = { ...pf, lat: g?.lat, lng: g?.lng };
+    }
     setPrefill(pf);
-    if (cloudEnabled && !user) { setLoginMsg(undefined); setLoginOpen(true); } else setAdding(true);
+    setAdding(true);
   }
 
-  // Descubre sitios nuevos a partir de las reseñas de Google; se lanza solo con cada búsqueda.
+  const propose = (x: { name: string; address: string; mapsUri?: string; kind?: string; hundred?: boolean }) => openAdd(proposalFrom(x, lang));
+
   async function discover(lat: number, lng: number, known: Restaurant[]) {
     if (!googleEnabled) return;
     setDiscovering(true);
@@ -363,7 +371,7 @@ export default function App() {
           <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
             {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
           </select>
-          <button className="add-btn" onClick={() => openAdd()}>{t("add")}</button>
+          <button className="add-btn" onClick={() => void openAdd()}>{t("add")}</button>
         </div>
       </header>
       <div className="disclaimer">{t("disclaimer")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
@@ -404,7 +412,7 @@ export default function App() {
                   <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 1, verified: false, notes: "", source: "user" }} />
                   <div className="row" style={{ marginTop: 6 }}>
                     {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}
-                    <button className="chip" onClick={() => openAdd({ name: h.name, sourceUrl: h.mapsUri ?? "" })}>{t("g.propose")}</button>
+                    <button className="chip" onClick={() => propose(h)}>{t("g.propose")}</button>
                   </div>
                 </div>
               ))}
@@ -437,7 +445,7 @@ export default function App() {
                   <small className="muted">{t("g.candNote")}</small>
                   <div className="row" style={{ marginTop: 6 }}>
                     {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}
-                    <button className="chip" onClick={() => openAdd({ name: c.name, sourceUrl: c.mapsUri ?? "" })}>{t("g.propose")}</button>
+                    <button className="chip" onClick={() => propose(c)}>{t("g.propose")}</button>
                   </div>
                 </div>
               ))}
@@ -469,7 +477,7 @@ export default function App() {
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={setSelId} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} cands={[...(cands?.found ?? []), ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={setSelId} onPropose={propose} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (
@@ -528,14 +536,14 @@ export default function App() {
           <form onSubmit={addRestaurant}>
             <h3 style={{ margin: 0 }}>{t("form.title")}</h3>
             <input name="name" placeholder={t("form.name")} required defaultValue={prefill?.name} />
-            <input name="city" placeholder={t("form.city")} required />
-            <input name="address" placeholder={t("form.address")} required />
-            <input name="cuisine" placeholder={t("form.cuisine")} required />
+            <input name="city" placeholder={t("form.city")} required defaultValue={prefill?.city} />
+            <input name="address" placeholder={t("form.address")} required defaultValue={prefill?.address} />
+            <input name="cuisine" placeholder={t("form.cuisine")} required defaultValue={prefill?.cuisine} />
             <div className="row">
-              <input name="lat" type="number" step="any" placeholder={t("form.lat")} required defaultValue={mapRef.current?.getCenter().lat.toFixed(5) ?? "41.3874"} />
-              <input name="lng" type="number" step="any" placeholder={t("form.lng")} required defaultValue={mapRef.current?.getCenter().lng.toFixed(5) ?? "2.1686"} />
+              <input name="lat" type="number" step="any" placeholder={t("form.lat")} required defaultValue={(prefill?.lat ?? mapRef.current?.getCenter().lat)?.toFixed(5) ?? "41.3874"} />
+              <input name="lng" type="number" step="any" placeholder={t("form.lng")} required defaultValue={(prefill?.lng ?? mapRef.current?.getCenter().lng)?.toFixed(5) ?? "2.1686"} />
             </div>
-            <select name="level" defaultValue="1">
+            <select name="level" defaultValue={String(prefill?.level ?? 1)}>
               {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{t(`level.${l}.label` as Key)}</option>)}
             </select>
             <input name="sourceUrl" type="url" placeholder={t("form.proof")} defaultValue={prefill?.sourceUrl} />

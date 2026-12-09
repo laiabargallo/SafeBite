@@ -136,6 +136,7 @@ export async function fetchGoogleInfo(r: Restaurant, lang: Lang): Promise<Google
 
 export interface Signal { mentions: number; hundred: boolean }
 export interface Candidate extends Signal {
+  kind?: string;
   photo?: Photo;
   warn?: boolean;
   gid: string;
@@ -237,7 +238,7 @@ export async function discoverGoogle(lat: number, lng: number, radiusM: number, 
     const isRestaurant = kinds.some(k => k.includes("restaurant") || k === "cafe" || k === "bar");
     found.push({
       gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "", lat: la, lng: lo,
-      mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), warn,
+      mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), warn, kind: p.primaryType,
       shop: !isRestaurant && kinds.some(k => SHOP_TYPES.includes(k)),
       reviews: hits, ...sig,
     });
@@ -258,6 +259,7 @@ export interface SearchHit {
   rating?: number;
   ratingCount?: number;
   photo?: Photo;
+  kind?: string;
   area: boolean; // ciudad, pueblo o barrio (no un local)
 }
 
@@ -279,7 +281,7 @@ export async function searchByName(text: string, lat: number, lng: number, lang:
     return {
       gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "",
       lat: p.location!.latitude, lng: p.location!.longitude, mapsUri: p.googleMapsUri,
-      rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p),
+      rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), kind: p.primaryType,
       area: kinds.some(k => k === "locality" || k === "sublocality" || k === "neighborhood" || k === "postal_town" || (k?.startsWith("administrative_area") ?? false)),
     };
   });
@@ -308,6 +310,46 @@ export async function placeById(id: string, token: string, lang: Lang): Promise<
   return {
     gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "",
     lat: p.location.latitude, lng: p.location.longitude, mapsUri: p.googleMapsUri,
-    rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), area: typesArea([p.primaryType, ...(p.types ?? [])]),
+    rating: p.rating, ratingCount: p.userRatingCount, photo: toPhoto(p), kind: p.primaryType, area: typesArea([p.primaryType, ...(p.types ?? [])]),
   };
+}
+
+// ---- Proponer un sitio con el formulario ya relleno ----
+export interface Proposal { name: string; address: string; city: string; cuisine: string; level: 1 | 3; sourceUrl: string; lat?: number; lng?: number }
+
+const CUISINE: Record<string, Record<Lang, string>> = {
+  pizza_restaurant: { es: "Pizzería", ca: "Pizzeria", en: "Pizzeria", fr: "Pizzeria" },
+  bakery: { es: "Panadería / pastelería", ca: "Fleca / pastisseria", en: "Bakery", fr: "Boulangerie / pâtisserie" },
+  cafe: { es: "Cafetería", ca: "Cafeteria", en: "Café", fr: "Café" },
+  coffee_shop: { es: "Cafetería", ca: "Cafeteria", en: "Café", fr: "Café" },
+  bar: { es: "Bar de tapas", ca: "Bar", en: "Bar", fr: "Bar" },
+  italian_restaurant: { es: "Italiana", ca: "Italià", en: "Italian", fr: "Italien" },
+  hamburger_restaurant: { es: "Hamburguesería", ca: "Hamburgueseria", en: "Burgers", fr: "Burgers" },
+  brunch_restaurant: { es: "Brunch", ca: "Brunch", en: "Brunch", fr: "Brunch" },
+  ice_cream_shop: { es: "Heladería", ca: "Gelateria", en: "Ice cream", fr: "Glacier" },
+};
+
+/** Datos del formulario a partir del sitio elegido. La dirección sale del texto de Google; las coordenadas NO se copian de Google
+ *  (sus condiciones solo dejan guardarlas 30 días): se obtienen de OpenStreetMap en `geocode`. */
+export function proposalFrom(x: { name: string; address: string; mapsUri?: string; kind?: string; hundred?: boolean }, lang: Lang): Proposal {
+  const parts = x.address.split(",").map(s => s.trim()).filter(Boolean);
+  const pi = parts.findIndex(p => /^\d{4,5}\s+\S+/.test(p));
+  const city = pi >= 0 ? parts[pi].replace(/^\d{4,5}\s+/, "") : (parts[parts.length - 3] ?? parts[1] ?? "");
+  const street = pi > 0 ? parts.slice(0, pi).join(", ") : parts[0] ?? "";
+  return {
+    name: x.name, address: street, city,
+    cuisine: CUISINE[x.kind ?? ""]?.[lang] ?? (lang === "en" ? "Restaurant" : lang === "fr" ? "Restaurant" : lang === "ca" ? "Restaurant" : "Restaurante"),
+    level: x.hundred ? 3 : 1,
+    sourceUrl: x.mapsUri ?? "",
+  };
+}
+
+/** Coordenadas desde OpenStreetMap (Nominatim) a partir de la dirección. Una petición por clic, nunca en bucle. */
+export async function geocode(p: Proposal, lang: Lang): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const q = [p.address, p.city].filter(Boolean).join(", ");
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=${lang}&q=${encodeURIComponent(q)}`);
+    const d = (await res.json()) as { lat: string; lon: string }[];
+    return d[0] ? { lat: Number(d[0].lat), lng: Number(d[0].lon) } : null;
+  } catch { return null; }
 }

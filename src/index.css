@@ -94,3 +94,5 @@ section.map { position: relative; }
 .gp-note { color: #888; font-size: .7rem; margin: 4px 0; }
 .gp-link { font-size: .85rem; }
 .card.sel { background: #eef4ff; }
+.gp-btn { display: block; margin: 6px 0 2px; padding: 6px 12px; border: 0; border-radius: 16px; background: #1a73e8; color: #fff; font: inherit; font-size: .82rem; cursor: pointer; }
+.gp-link { display: inline-block; margin-top: 4px; }
