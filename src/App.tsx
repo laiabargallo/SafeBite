@@ -176,9 +176,9 @@ export default function App() {
 
   async function load(lat: number, lng: number, fly: boolean) {
     setLoading(true);
+    let found: Restaurant[] = [];
     try {
       if (fly) mapRef.current?.setView(lat, lng, 14);
-      let found: Restaurant[] = [];
       let usedKm = 0;
       for (const km of [3, 10, 30]) {
         setStatus({ k: "status.searching", v: { km } });
@@ -191,7 +191,6 @@ export default function App() {
         const ids = new Set(mine.map(r => r.id));
         return [...mine, ...found.filter(r => !ids.has(r.id))];
       });
-      void discover(lat, lng, [...items.filter(r => !r.id.startsWith("osm-")), ...found]);
       if (found.length > 0) {
         setStatus({ k: "status.found", v: { n: found.length, km: usedKm } });
         if (usedKm > 3) mapRef.current?.setZoom(usedKm === 10 ? 12 : 10);
@@ -202,6 +201,8 @@ export default function App() {
       setStatus({ k: "status.error", v: { detail: e instanceof Error ? e.message : String(e) } });
     } finally {
       setLoading(false);
+      // El descubrimiento en Google va aparte: se lanza aunque OpenStreetMap haya fallado.
+      void discover(lat, lng, [...items.filter(r => !r.id.startsWith("osm-")), ...found]);
     }
   }
 
