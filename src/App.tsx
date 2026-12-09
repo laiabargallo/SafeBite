@@ -4,7 +4,8 @@ import type { Map as LeafletMap } from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
-import GoogleBox from "./GoogleBox";
+import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
+import { discoverGoogle, googleEnabled, type Candidate } from "./google";
 import { cloudEnabled, fetchApproved, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
 import { LANGS, setLang, t, useLang, type Key, type Vars } from "./i18n";
@@ -61,6 +62,9 @@ export default function App() {
   const [loginMsg, setLoginMsg] = useState<{ k: Key; v?: Vars }>();
   const [sending, setSending] = useState(false);
   const [googleOn, setGoogleOn] = useState(false);
+  const [cands, setCands] = useState<{ checked: number; found: Candidate[] }>();
+  const [discovering, setDiscovering] = useState(false);
+  const [prefill, setPrefill] = useState<{ name: string; sourceUrl: string }>();
 
   useEffect(() => {
     // ¿Hay una versión más nueva publicada? Se comprueba al abrir y al volver a la pestaña.
@@ -109,8 +113,27 @@ export default function App() {
     }
   }
 
-  function openAdd() {
+  function openAdd(pf?: { name: string; sourceUrl: string }) {
+    setPrefill(pf);
     if (cloudEnabled && !user) { setLoginMsg(undefined); setLoginOpen(true); } else setAdding(true);
+  }
+
+  async function discover() {
+    const c = mapRef.current?.getCenter();
+    if (!c) return;
+    setDiscovering(true);
+    setStatus({ k: "g.discovering" });
+    try {
+      const res = await discoverGoogle(c.lat, c.lng, 15000, lang, items);
+      setCands(res);
+      setStatus(res.found.length
+        ? { k: "g.found", v: { n: res.found.length, m: res.checked } }
+        : { k: "g.none", v: { m: res.checked } });
+    } catch (err) {
+      setStatus({ k: "g.error", v: { detail: err instanceof Error ? err.message : String(err) } });
+    } finally {
+      setDiscovering(false);
+    }
   }
 
   async function sendLink(e: React.FormEvent<HTMLFormElement>) {
@@ -250,13 +273,14 @@ export default function App() {
           <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
             {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
           </select>
-          <button className="add-btn" onClick={openAdd}>{t("add")}</button>
+          <button className="add-btn" onClick={() => openAdd()}>{t("add")}</button>
         </div>
       </header>
       <div className="disclaimer">{t("disclaimer")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
       <div className="filters">
         <button className="chip on" disabled={loading} onClick={nearMe}>{t("nearMe")}</button>
         <button className="chip" disabled={loading} onClick={searchHere}>{t("searchHere")}</button>
+        {googleEnabled && <button className="chip" disabled={discovering} onClick={discover}>{t("g.discover")}</button>}
         <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} />
         {([1, 2, 3] as SafetyLevel[]).map(l => (
           <button key={l} className={"chip" + (minLevel === l ? " on" : "")} onClick={() => setMinLevel(l)}>
@@ -271,6 +295,33 @@ export default function App() {
       </div>
       <main>
         <section className="list">
+          {cands && cands.found.length > 0 && (
+            <div className="cands">
+              <h3 className="cands-title"><GIcon /> {t("g.candTitle")}</h3>
+              {cands.found.map(c => (
+                <div key={c.gid} className="card cand">
+                  <h3>{c.name}</h3>
+                  <span className="muted">{c.address}{c.rating != null && ` · ★ ${c.rating}${c.ratingCount != null ? ` (${c.ratingCount})` : ""}`}</span>
+                  <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>
+                  {c.reviews.slice(0, 2).map((v, i) => (
+                    <blockquote key={i} className="greview">
+                      <p><Highlight text={v.text} /></p>
+                      <small>
+                        {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
+                        {v.authorUri ? <a href={v.authorUri} target="_blank" rel="noreferrer">{v.author}</a> : v.author}
+                        {v.when && ` · ${v.when}`}
+                      </small>
+                    </blockquote>
+                  ))}
+                  <small className="muted">{t("g.candNote")}</small>
+                  <div className="row" style={{ marginTop: 6 }}>
+                    {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer">{t("g.open")} ↗</a>}
+                    <button className="chip" onClick={() => openAdd({ name: c.name, sourceUrl: c.mapsUri ?? "" })}>{t("g.propose")}</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {filtered.length === 0 && items.length > 0 && <p className="muted">{t("list.noResults")}</p>}
           {items.length === 0 && (
             <div className="empty">
@@ -347,7 +398,7 @@ export default function App() {
         <dialog ref={openModal} onClose={() => setAdding(false)}>
           <form onSubmit={addRestaurant}>
             <h3 style={{ margin: 0 }}>{t("form.title")}</h3>
-            <input name="name" placeholder={t("form.name")} required />
+            <input name="name" placeholder={t("form.name")} required defaultValue={prefill?.name} />
             <input name="city" placeholder={t("form.city")} required />
             <input name="address" placeholder={t("form.address")} required />
             <input name="cuisine" placeholder={t("form.cuisine")} required />
@@ -358,7 +409,7 @@ export default function App() {
             <select name="level" defaultValue="1">
               {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{t(`level.${l}.label` as Key)}</option>)}
             </select>
-            <input name="sourceUrl" type="url" placeholder={t("form.proof")} />
+            <input name="sourceUrl" type="url" placeholder={t("form.proof")} defaultValue={prefill?.sourceUrl} />
             <textarea name="notes" placeholder={t("form.notes")} rows={3} />
             <div className="row">
               <button type="button" className="secondary" onClick={() => setAdding(false)}>{t("form.cancel")}</button>

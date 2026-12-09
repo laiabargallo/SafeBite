@@ -120,3 +120,63 @@ export async function fetchGoogleInfo(r: Restaurant, lang: Lang): Promise<Google
   return info;
 }
 
+
+export interface Candidate {
+  gid: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  mapsUri?: string;
+  rating?: number;
+  ratingCount?: number;
+  mentions: number;
+  reviews: GoogleReview[];
+}
+
+const QUERY: Record<Lang, string> = {
+  es: "restaurante sin gluten celíacos",
+  ca: "restaurant sense gluten celíacs",
+  en: "gluten free restaurant coeliac",
+  fr: "restaurant sans gluten cœliaque",
+};
+
+/** Busca en Google Maps sitios cuyas reseñas hablan de gluten (una sola petición por pulsación). */
+export async function discoverGoogle(lat: number, lng: number, radiusM: number, lang: Lang, known: Restaurant[]): Promise<{ checked: number; found: Candidate[] }> {
+  const data = await call<{ places?: (PlaceDetails & { id: string; formattedAddress?: string; location?: { latitude: number; longitude: number } })[] }>(
+    `${BASE}/places:searchText`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        textQuery: QUERY[lang],
+        languageCode: lang,
+        maxResultCount: 20,
+        locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: Math.min(radiusM, 50000) } },
+      }),
+    },
+    "places.id,places.displayName,places.formattedAddress,places.location,places.googleMapsUri,places.rating,places.userRatingCount,places.reviews",
+  );
+  const places = data.places ?? [];
+  const found: Candidate[] = [];
+  for (const p of places) {
+    if (!p.location) continue;
+    const la = p.location.latitude, lo = p.location.longitude;
+    if (known.some(k => distM(k.lat, k.lng, la, lo) < 120)) continue; // ya está en OSM / en la lista
+    const reviews = (p.reviews ?? []).map(v => ({
+      author: v.authorAttribution?.displayName ?? "",
+      authorUri: v.authorAttribution?.uri,
+      rating: v.rating,
+      when: v.relativePublishTimeDescription,
+      text: v.text?.text ?? v.originalText?.text ?? "",
+    }));
+    const hits = reviews.filter(v => mentionsGluten(v.text));
+    if (hits.length === 0) continue;
+    found.push({
+      gid: p.id, name: p.displayName?.text ?? "", address: p.formattedAddress ?? "", lat: la, lng: lo,
+      mapsUri: p.googleMapsUri, rating: p.rating, ratingCount: p.userRatingCount,
+      mentions: hits.length, reviews: hits,
+    });
+  }
+  found.sort((a, b) => b.mentions - a.mentions);
+  return { checked: places.length, found };
+}

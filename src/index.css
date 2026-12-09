@@ -56,3 +56,8 @@ form button:disabled { opacity: .6; }
 .greview { margin: 6px 0; padding: 6px 10px; border-left: 3px solid #ddd; font-size: .85rem; }
 .greview p { margin: 0 0 4px; }
 .gbox mark { background: #ffe58a; border-radius: 3px; padding: 0 2px; }
+
+.cands { border-bottom: 2px solid #ddd; margin-bottom: 8px; padding-bottom: 4px; }
+.cands-title { display: flex; align-items: center; gap: 6px; font-size: .9rem; margin: 6px 0; }
+.card.cand { border-left: 4px solid #8a8a8a; }
+.card .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
