@@ -2,6 +2,19 @@
 
 Página estática de **pruebas**. No forma parte de la app, no comparte código ni claves con ella y no se publica (no está en `src/`, el despliegue a Pages no la incluye). Objetivo: comprobar con datos reales (cuando tú lo autorices) si el modelo «Google Maps + Places UI Kit + verificación SafeBite» mantiene la esencia, cumple las condiciones EEA y reduce costes. Resultados y tabla de funcionalidades: `docs/prototipo-ui-kit-resultados.md`.
 
+## Captures (modo simulado: maqueta de la página, NO el aspecto real de los componentes de Google)
+| Resultados + mapa | Ficha |
+|---|---|
+| ![Resultados](screenshots/mock-desktop-resultados.png) | ![Ficha](screenshots/mock-desktop-ficha.png) |
+
+| Lista SafeBite (datos de prueba) | Diagnóstico |
+|---|---|
+| ![Lista](screenshots/mock-desktop-lista-safebite.png) | ![Diagnóstico](screenshots/mock-desktop-diagnostico.png) |
+
+| Términos | Móvil |
+|---|---|
+| ![Términos](screenshots/mock-desktop-terminos.png) | ![Móvil](screenshots/mock-movil-mapa-y-resultados.png) |
+
 ## Qué incluye
 - Google Maps (`gmp-map`) y buscador de ubicaciones (Basic Place Autocomplete, opcional) + atajos Tarragona / Reus / Barcelona.
 - **Advanced Place Search** (texto, zona visible, 5/10/20 resultados), **Advanced Place List** (locales «verificados» de prueba por `place_id`) y **Advanced Place Details**.
