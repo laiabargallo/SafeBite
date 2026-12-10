@@ -225,17 +225,6 @@ async function doSearch({ recreate = true, quiet = false } = {}) {
   if (!quiet) setStatus(`Búsqueda «${effectiveQuery(o.term, o.mode)}» (${o.n}).`);
   await waitFor(searchEl, "gmp-load", 6000);
 }
-/** Espera gmp-load en CUALQUIERA de los nodos (no burbujea: hay que escuchar en cada uno). Resuelve true solo si hubo evento. */
-const consoleMsgs = [];
-for (const k of ["warn", "error"]) { const orig = console[k].bind(console); console[k] = (...a) => { try { const m = redact(a.map(x => typeof x === "string" ? x : (x && x.message) || "").join(" ")).slice(0, 200); if (m && consoleMsgs.length < 30 && !consoleMsgs.includes(m)) consoleMsgs.push(m); } catch { /* nada */ } orig(...a); }; }
-window.__sbConsole = consoleMsgs;
-function waitAny(nodes, ev, ms) {
-  return new Promise(res => {
-    const hs = nodes.map(n => { const h = () => done(true); n.addEventListener(ev, h, { once: true }); return [n, h]; });
-    const t = setTimeout(() => done(false), ms);
-    function done(v) { clearTimeout(t); hs.forEach(([n, h]) => n.removeEventListener(ev, h)); res(v); }
-  });
-}
 function waitFor(node, ev, ms) {
   return new Promise(res => {
     const t = setTimeout(() => { node.removeEventListener(ev, h); res(false); }, ms);
@@ -329,7 +318,7 @@ async function termsExperiment() {
     for (const t of [...terms, ...combos]) {
       if (t !== terms[0]) setAttr(rev, "query", t);
       setAttr(med, "query", t, { free: true });
-      const ok = await waitAny([det, rev], "gmp-load", 5500);
+      const ok = await waitFor(rev, "gmp-load", 5500);
       if (ok) await sleep(400);
       let c; try { c = rev.searchReviewsCount; } catch { c = undefined; }
       state.matrix[p.id][t] = ok && typeof c === "number" ? c : null; // null = sin gmp-load: el 0 por defecto no cuenta como dato
@@ -397,11 +386,16 @@ async function scan() {
       try { item.scrollIntoView({ block: "nearest" }); } catch { /* sin efecto */ }
       const tItem = performance.now(), errs = [];
       for (const n of [det, rev]) n.addEventListener("gmp-error", e => errs.push(redact(JSON.stringify(e.detail ?? e.type)).slice(0, 120)));
-      const loaded = waitAny([det, rev], "gmp-load", 8000);
+      // Según la documentación, el recuento se lee en el gmp-load del PROPIO gmp-place-reviews (el del contenedor puede llegar antes).
+      const detLoad = waitFor(det, "gmp-load", 8000).then(v => (info[pl.id] = { ...(info[pl.id] || {}), detMs: v ? Math.round(performance.now() - tItem) : null }));
+      const loaded = waitFor(rev, "gmp-load", 8000);
       req.place = pl;
       const ok = await loaded;
-      info[pl.id] = { ms: Math.round(performance.now() - tItem), errs, hidden: document.hidden };
-      if (ok) await sleep(400); // margen para que se asiente el recuento tras la carga
+      await detLoad.catch(() => 0);
+      info[pl.id] = { ...(info[pl.id] || {}), ms: Math.round(performance.now() - tItem), errs, hidden: document.hidden };
+      let c0; try { c0 = rev.searchReviewsCount; } catch { c0 = undefined; }
+      if (ok) await sleep(2500); // relectura tardía: ¿cambia el valor tras la carga?
+      info[pl.id].first = c0;
       let c; try { c = rev.searchReviewsCount; } catch { c = undefined; }
       // Sin evento gmp-load el valor puede ser el 0 por defecto: no se acepta como dato.
       counts[pl.id] = ok && typeof c === "number" ? c : null;
@@ -442,7 +436,7 @@ function renderScan() {
   if (!sc) { host.innerHTML = '<p class="small">Sin escaneo todavía. Haz una búsqueda y pulsa «Escaneo automático».</p>'; return; }
   const sp = splitByCount(sc.ids, sc.counts), ranked = rankByCount(sc.ids, sc.counts);
   const cmp = state.compareIds?.[sc.term], hidden = cmp ? hiddenCandidates(sc.ids, sc.counts, cmp.B) : null;
-  const rows = sc.ids.map((id, i) => row([`#${i + 1}`, id.slice(0, 10) + "…", cellText(sc.counts[id]), (sc.counts[id] > 0 ? "coincide" : typeof sc.counts[id] === "number" ? "sin coincidencia" : "sin dato") + (sc.info?.[id] ? ` · ${sc.loadSeen[id] ? "gmp-load en " + sc.info[id].ms + " ms" : "sin gmp-load"}${sc.info[id].errs.length ? " · error: " + sc.info[id].errs[0] : ""}${sc.info[id].hidden ? " · pestaña en segundo plano" : ""}` : "")])).join("");
+  const rows = sc.ids.map((id, i) => row([`#${i + 1}`, id.slice(0, 10) + "…", cellText(sc.counts[id]), (sc.counts[id] > 0 ? "coincide" : typeof sc.counts[id] === "number" ? "sin coincidencia" : "sin dato") + (sc.info?.[id] ? ` · ${sc.loadSeen[id] ? "gmp-load(reviews) en " + sc.info[id].ms + " ms" + (sc.info[id].detMs != null ? ", detalle en " + sc.info[id].detMs + " ms" : "") + `, 1.ª lectura ${sc.info[id].first}, relectura +2,5 s ${sc.counts[id]}` : "sin gmp-load(reviews)"}${sc.info[id].errs.length ? " · error: " + sc.info[id].errs[0] : ""}${sc.info[id].hidden ? " · pestaña en segundo plano" : ""}` : "")])).join("");
   host.innerHTML = `
     <p class="small"><b>Término:</b> «${esc(sc.term)}» (${esc(TERM_LANG[sc.term] || "")}) · ${sc.ids.length} locales · ${sc.ms} ms. <b class="warn">El recuento no es una garantía de seguridad para celíacos.</b></p>
     <div class="kv"><span>Con coincidencias</span><b>${sp.match.length}</b><span>Sin coincidencias</span><b>${sp.none.length}</b><span>Sin dato (propiedad no disponible)</span><b class="${sp.unknown.length ? "warn" : ""}">${sp.unknown.length}</b>
