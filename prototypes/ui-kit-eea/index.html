@@ -61,10 +61,15 @@
       <h2>4 · Pruebas guiadas</h2>
       <p class="small">Cada una muestra antes su coste previsto en «unidades de riesgo» y pide confirmación.</p>
       <div class="col">
+        <button id="btnScan" disabled>Escaneo automático: recuento por local (sin abrir fichas)</button>
         <button id="btnBattery" disabled>Batería de acciones (facturación)</button>
         <button id="btnTerms" disabled>Experimento de términos (searchReviewsCount)</button>
         <button id="btnCompare" disabled>Comparar consultas A/B</button>
       </div>
+      <label class="row">Locales en el escaneo <select id="scanN"><option>5</option><option selected>10</option><option>20</option></select></label>
+      <p class="small">Términos para el experimento y la comparación (idioma entre paréntesis):</p>
+      <div id="termChecks" class="termchecks"></div>
+      <label class="check"><input type="checkbox" id="extraTerms" /> añadir extras ca/en («contaminació creuada», «cross contamination»)</label>
       <label class="row">Locales en el experimento <select id="expPlaces"><option>3</option><option selected>5</option></select></label>
       <label class="check"><input type="checkbox" id="expCombos" /> incluir combinaciones (sintaxis no documentada)</label>
     </section>
@@ -94,12 +99,17 @@
       <button role="tab" data-tab="list">Lista SafeBite</button>
       <button role="tab" data-tab="details">Ficha</button>
       <button role="tab" data-tab="diag">Diagnóstico</button>
+      <button role="tab" data-tab="scan">Escaneo</button>
       <button role="tab" data-tab="terms">Términos</button>
     </nav>
     <div class="tabbody" id="tab-results"><div id="resultsHost" class="host"></div><p class="small" id="resultsInfo"></p></div>
     <div class="tabbody hidden" id="tab-list"><div id="listHost" class="host"></div></div>
     <div class="tabbody hidden" id="tab-details"><div id="sbCard"></div><div id="detailsHost" class="host"></div></div>
-    <div class="tabbody hidden" id="tab-diag"><div id="diagHost"></div></div>
+    <div class="tabbody hidden" id="tab-diag"><div id="diagHost"></div>
+      <div class="box" id="reconBox"><h2>Conciliación con Cloud Billing</h2>
+        <p class="small">24–48 h después de la prueba: Billing → Reports → agrupar por SKU → «Places UI Kit (Advanced)» → eventos. Escríbelos aquí para compararlos con lo que ha contado la página.</p>
+        <label class="row">Eventos en Cloud Billing <input id="billed" type="number" min="0" /></label><div id="reconOut" class="small"></div></div></div>
+    <div class="tabbody hidden" id="tab-scan"><div id="scanHost"></div><div id="scanLab" class="lab"></div><div id="scanList" class="host"></div></div>
     <div class="tabbody hidden" id="tab-terms"><div id="termsHost"></div><div id="labHost" class="lab"></div></div>
   </aside>
 </main>

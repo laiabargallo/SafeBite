@@ -12,6 +12,10 @@ export const TERMS = ["gluten", "sin gluten", "sense gluten", "gluten free", "ce
 /** Combinaciones EXPERIMENTALES: la documentación solo describe `query` como una cadena. Se prueban para ver qué hace el servicio. */
 export const COMBOS = ["gluten celiac", "gluten OR celiac", "gluten|celiac"];
 
+/** Términos extra (catalán / inglés) para la prueba de idiomas; opcionales para no gastar presupuesto sin querer. */
+export const EXTRA_TERMS = ["contaminació creuada", "cross contamination"];
+export const TERM_LANG = { "gluten": "es·ca·en", "sin gluten": "es", "sense gluten": "ca", "gluten free": "en", "celíaco": "es", "celíac": "ca", "celiac": "en", "contaminación cruzada": "es", "contaminació creuada": "ca", "cross contamination": "en" };
+
 export const RESULT_COUNTS = [5, 10, 20];
 
 /** «lat,lng|lat,lng» (formato del atributo location-restriction). Devuelve null si faltan datos. */
@@ -159,4 +163,33 @@ export function seedVerified(placeIds, now = Date.now()) {
   const out = {};
   placeIds.slice(0, TEST_LEVELS.length).forEach((id, i) => { out[id] = { ...TEST_LEVELS[i], test: true, ts: now }; });
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// Escaneo automático: recuentos por local → coincidencias / sin coincidencias / sin dato, filtro y orden.
+// Son operaciones sobre ids y números de ESTA sesión. No se guarda nada. El uso comercial de estos recuentos está pendiente de la
+// respuesta de Google (docs/consulta-google-support.md): aquí solo se comprueba si es técnicamente posible con API documentada.
+// ---------------------------------------------------------------------------------------------------------------------------
+export function splitByCount(ids, counts) {
+  const match = [], none = [], unknown = [];
+  for (const id of ids) { const c = counts[id]; (!isCount(c) ? unknown : c > 0 ? match : none).push(id); }
+  return { match, none, unknown };
+}
+/** Solo locales con coincidencias, de más a menos; empates en el orden original (estable). */
+export function rankByCount(ids, counts) {
+  return ids.map((id, i) => ({ id, i, c: counts[id] })).filter(x => isCount(x.c) && x.c > 0).sort((a, b) => b.c - a.c || a.i - b.i).map(x => x.id);
+}
+/** Locales de la consulta A (genérica) con coincidencias que la consulta B («restaurantes <término>») NO devolvió. */
+export function hiddenCandidates(aIds, counts, bIds) {
+  const B = new Set(bIds || []);
+  return aIds.filter(id => isCount(counts[id]) && counts[id] > 0 && !B.has(id));
+}
+/** Compara lo que cuenta la página con lo que dice Cloud Billing (SKU Places UI Kit (Advanced)). No afirma nada si no hay cifra. */
+export function reconcile({ inst, updates, billed }) {
+  if (billed === null || billed === undefined || billed === "" || !Number.isFinite(Number(billed))) return { verdict: "pendiente: introduce la cifra de Cloud Billing" };
+  const b = Number(billed);
+  if (b === inst) return { verdict: "coincide con las instanciaciones (hipótesis (a)); cambios de atributos no facturados" };
+  if (b === inst + updates) return { verdict: "coincide con instanciaciones + actualizaciones (hipótesis (b))" };
+  if (b < inst) return { verdict: "menor que las instanciaciones: ¿tope gratuito/crédito, retraso del informe u otro SKU?" };
+  return { verdict: "no coincide con ninguna hipótesis simple: revisa el retraso del informe, otras pruebas en el proyecto o eventos de otro tipo" };
 }

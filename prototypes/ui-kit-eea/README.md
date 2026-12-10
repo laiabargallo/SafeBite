@@ -51,6 +51,26 @@ Pruebas: `npx vitest run prototypes` (lógica pura: contadores, presupuesto, mat
 5. Billing → Budgets & alerts → presupuesto de 5–10 USD con alertas al 50/90/100 %. **Las alertas no detienen el gasto**: solo avisan.
 6. Al terminar: revoca o elimina la clave, o baja las cuotas a 0.
 
+## Plan de pruebas reales (proyecto «SafeBite-Test», presupuesto orientativo ≤ 5 €)
+Cálculo: «Places UI Kit (Advanced)» cuesta 5 USD/1.000 eventos con 5.000 gratis al mes por cuenta (lista oficial global, 2026-11-19); sin tope gratuito, 5 € ≈ 900–1.000 eventos. El plan siguiente prevé ≈ 70–120 unidades de riesgo (peor caso si cada local de una lista contara: ≈ 400–500). **Tope de la página: 120. Cuota diaria de Google (si existe): 150.** Las alertas de presupuesto avisan pero **no limitan**; los límites efectivos son las cuotas, la restricción de la clave y el tope de la página.
+
+| # | Prueba | Cómo (botones) | Unidades aprox. |
+|---|---|---|---|
+| 1 | Restaurantes en Tarragona, Reus, Barcelona | ciudad → «Buscar en esta zona» (modo A, 10) | 1 por búsqueda |
+| 2 | Genérica vs «sin gluten» | «Comparar consultas A/B» (marca 3 términos) | 1 + términos |
+| 3 | Locales no anunciados «sin gluten» con reseñas | Escaneo (modo A) tras la comparación → «candidatos ocultos» | 10 + 2 |
+| 4 | `searchReviewsCount` por local sin abrir fichas | «Escaneo automático» (columna «recuento») | 10 + 1 |
+| 5 | Solo coincidencias | «Mostrar solo coincidencias» | 1 |
+| 6 | Orden por relevancia | «Ordenar por recuento» (lee el orden devuelto) | 1 |
+| 7 | es / ca / en | marca términos de cada idioma (+ extras) en comparación y escaneo | variable |
+| 8 | Eventos facturables | Diagnóstico + «Conciliación con Cloud Billing» | — |
+| 9 | Aspecto real | pestañas Resultados / Ficha / Lista; tú haces las capturas | — |
+| 10 | Móvil | DevTools «dispositivo» y, si quieres, el móvil real (ver abajo) | — |
+
+Orden recomendado: 1 → 2 → 4 → 3 → 5 → 6 → 7 → 9 → 10 → (24–48 h después) 8. La batería completa y el experimento por término cuestan más: úsalos al final y con pocos locales/términos. Nada de esto se debe tomar como garantía de seguridad para celíacos ni como autorización de Google para ordenar o filtrar en producción (pendiente de su respuesta).
+
+**Móvil real:** abre `http://<IP-de-tu-ordenador>:8080/index.html` desde el móvil (misma wifi), arrancando el servidor con `python3 -m http.server 8080 --bind 0.0.0.0` y **añadiendo ese referente** (`http://<IP>:8080/*`) a la clave. Quita ese referente al terminar.
+
 ## Probar
 1. `?mock=1` primero para familiarizarte (el contador y los paneles funcionan igual).
 2. Modo real: pega la clave, sube el tope si vas a hacer el experimento completo, marca la autorización y carga.

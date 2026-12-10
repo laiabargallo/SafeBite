@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Budget, COMBOS, Diagnostics, TERMS, boundsAttr, cellText, classifyUrl, compareCombo, estimateTermExperiment, overlap, redact, seedVerified, summarizeMatrix, toCSV } from "./lib.js";
+import { Budget, COMBOS, EXTRA_TERMS, TERM_LANG, hiddenCandidates, rankByCount, reconcile, splitByCount, Diagnostics, TERMS, boundsAttr, cellText, classifyUrl, compareCombo, estimateTermExperiment, overlap, redact, seedVerified, summarizeMatrix, toCSV } from "./lib.js";
 
 describe("términos pedidos", () => {
   it("incluye exactamente los 8 de la petición", () => {
@@ -79,4 +79,20 @@ describe("utilidades", () => {
     expect(Object.keys(s)).toEqual(["p1", "p2", "p3"]);
     for (const v of Object.values(s)) { expect(v.test).toBe(true); expect(v.label).toMatch(/DATO DE PRUEBA/); }
   });
+});
+
+describe("escaneo, filtro, orden y conciliación", () => {
+  const counts = { a: 0, b: 3, c: 3, d: 1, e: undefined, f: "x" };
+  const ids = ["a", "b", "c", "d", "e", "f"];
+  it("splitByCount", () => { expect(splitByCount(ids, counts)).toEqual({ match: ["b", "c", "d"], none: ["a"], unknown: ["e", "f"] }); });
+  it("rankByCount ordena desc, estable, y excluye sin coincidencias/sin dato", () => { expect(rankByCount(ids, counts)).toEqual(["b", "c", "d"]); });
+  it("hiddenCandidates", () => { expect(hiddenCandidates(ids, counts, ["b"])).toEqual(["c", "d"]); expect(hiddenCandidates(ids, counts, undefined)).toEqual(["b", "c", "d"]); });
+  it("reconcile no inventa cifras", () => {
+    expect(reconcile({ inst: 5, updates: 3, billed: "" }).verdict).toMatch(/pendiente/);
+    expect(reconcile({ inst: 5, updates: 3, billed: 5 }).verdict).toMatch(/\(a\)/);
+    expect(reconcile({ inst: 5, updates: 3, billed: 8 }).verdict).toMatch(/\(b\)/);
+    expect(reconcile({ inst: 5, updates: 3, billed: 2 }).verdict).toMatch(/menor/);
+    expect(reconcile({ inst: 5, updates: 3, billed: 40 }).verdict).toMatch(/no coincide/);
+  });
+  it("términos extra y idioma", () => { expect(EXTRA_TERMS.every(t => TERM_LANG[t])).toBe(true); expect(TERM_LANG["sense gluten"]).toBe("ca"); });
 });

@@ -53,6 +53,27 @@ async function run(viewport, tag, full) {
     const probe = await p.evaluate(() => window.__sb.state.labInfo.perItemProbe);
     ok("sondeo por ítem de lista: sin propiedad ni eventos (gmp-load no burbujea)", probe.listHasCountProp === false && probe.itemLoadEventsSeen === 0, JSON.stringify(probe).slice(0, 90));
     await p.click('[data-tab="terms"]'); await p.screenshot({ path: `${out}mock-${tag}-terminos.png` });
+    // comparar A/B, escaneo automático, filtro y orden
+    await p.evaluate(() => { document.querySelectorAll("#termChecks input").forEach(i => { i.checked = ["gluten", "sense gluten", "celiac"].includes(i.value); }); });
+    await p.evaluate(() => { document.getElementById("term").value = "gluten"; });
+    await p.click("#btnCompare");
+    await p.waitForFunction(() => window.__sb.state.compare?.length === 3, null, { timeout: 60000 });
+    const cmp = await p.evaluate(() => window.__sb.state.compare);
+    ok("comparación A/B para 3 términos (es, ca, en) con idioma", cmp.length === 3 && cmp.every(r => r.lang && r.A > 0), JSON.stringify(cmp.map(r => [r.term, r.lang, r.A, r.B])));
+    await p.evaluate(() => { document.getElementById("term").value = "gluten"; });
+    await p.click("#btnScan");
+    await p.waitForFunction(() => window.__sb.state.scan, null, { timeout: 60000 });
+    const sc = await p.evaluate(() => window.__sb.state.scan);
+    ok("escaneo automático: recuento numérico para cada local sin abrir fichas", sc.ids.length === 10 && sc.ids.every(id => typeof sc.counts[id] === "number"), `n=${sc.ids.length}`);
+    await p.screenshot({ path: `${out}mock-${tag}-escaneo.png` });
+    await p.click("#scMatch"); await p.waitForFunction(() => window.__sb.state.scanOrder?.label === "solo coincidencias", null, { timeout: 15000 });
+    const nMatch = sc.ids.filter(id => sc.counts[id] > 0).length;
+    const so = await p.evaluate(() => window.__sb.state.scanOrder);
+    ok("mostrar solo coincidencias: la lista solo tiene locales con recuento > 0", so.requested === nMatch && so.returned === nMatch && nMatch > 0 && nMatch < 10, JSON.stringify(so));
+    await p.click("#scRank"); await p.waitForFunction(() => window.__sb.state.scanOrder?.label === "ordenadas por recuento", null, { timeout: 15000 });
+    ok("ordenar por recuento: se lee el orden devuelto por la propiedad pública places", (await p.evaluate(() => window.__sb.state.scanOrder)).sameOrder === true);
+    await p.click('[data-tab="diag"]'); await p.fill("#billed", "7");
+    ok("conciliación con Cloud Billing muestra un veredicto sin inventar", (await p.locator("#reconOut").innerText()).length > 20);
     // el presupuesto bloquea
     const bud = await p.evaluate(() => { try { window.__sb.budget.spend(10_000, "x"); return "no bloqueó"; } catch (e) { return e.message; } });
     ok("el presupuesto bloquea cuando no cabe", /Presupuesto agotado/.test(bud));

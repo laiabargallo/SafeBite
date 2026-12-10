@@ -1,7 +1,7 @@
 // Prototipo independiente de Places UI Kit para SafeBite (EEA). NO es la app: no comparte código ni claves con ella.
 // Solo usa API PÚBLICA documentada: elementos gmp-*, sus atributos/propiedades y eventos (gmp-load, gmp-select, gmp-error),
 // la Performance API del navegador para contar peticiones y el DOM «ligero» de la página. Nada de Shadow DOM, scraping ni endpoints privados.
-import { Budget, CITIES, COMBOS, Diagnostics, TERMS, boundsAttr, cellText, compareCombo, estimateTermExperiment, overlap, redact, seedVerified, summarizeMatrix, toCSV } from "./lib.js";
+import { Budget, CITIES, COMBOS, Diagnostics, EXTRA_TERMS, TERMS, TERM_LANG, boundsAttr, hiddenCandidates, rankByCount, reconcile, splitByCount, cellText, compareCombo, estimateTermExperiment, overlap, redact, seedVerified, summarizeMatrix, toCSV } from "./lib.js";
 
 const $ = id => document.getElementById(id);
 const MOCK = new URLSearchParams(location.search).has("mock");
@@ -13,6 +13,11 @@ const LS = "sbproto.verified";
 
 // ------------------------------------------------------------------ utilidades
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** Términos marcados en el panel (los 8 pedidos por defecto; los extras ca/en solo si se activan). */
+function selTerms() {
+  const on = [...document.querySelectorAll("#termChecks input:checked")].map(i => i.value);
+  return on.filter(t => TERMS.includes(t) || $("extraTerms").checked);
+}
 function el(tag, attrs = {}, kids = []) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) { if (v === false || v == null) continue; e.setAttribute(k, v === true ? "" : String(v)); }
@@ -90,7 +95,7 @@ async function loadMaps() {
   state.loaded = true;
   $("mapHint").classList.add("hidden");
   $("modeBadge").textContent = MOCK ? "MODO SIMULADO" : "REAL"; $("modeBadge").className = "badge " + (MOCK ? "mock" : "real");
-  ["btnSearch", "btnList", "btnBattery", "btnTerms", "btnCompare", "btnSeed"].forEach(i => { $(i).disabled = false; });
+  ["btnSearch", "btnList", "btnScan", "btnBattery", "btnTerms", "btnCompare", "btnSeed"].forEach(i => { $(i).disabled = false; });
   mapEl.innerMap?.setOptions?.({ clickableIcons: false, mapTypeControl: false, streetViewControl: false });
   mapEl.innerMap?.addListener?.("idle", () => { diag.events.push({ t: "map-idle" }); renderDiag(); });
   setStatus("Mapa cargado.");
@@ -289,26 +294,28 @@ async function battery() {
 // ---- Experimento de términos -----------------------------------------------------------------------------------------
 async function termsExperiment() {
   const places = Number($("expPlaces").value), combos = $("expCombos").checked ? COMBOS : [];
-  const est = estimateTermExperiment({ places, terms: TERMS.length, combos: combos.length });
+  const terms = selTerms();
+  if (!terms.length) return setStatus("Marca al menos un término.");
+  const est = estimateTermExperiment({ places, terms: terms.length, combos: combos.length });
   const need = est.worstCase;
   if (!budget.canSpend(need)) return setStatus(`El experimento necesita hasta ${need} unidades y quedan ${budget.remaining}. Sube el tope (recargando) o reduce locales/combinaciones.`);
-  if (!confirmRun(`Experimento de términos: ${places} locales × ${TERMS.length + combos.length} términos (peor caso ${need}, mejor caso ${est.bestCase})`, need)) return;
+  if (!confirmRun(`Experimento de términos: ${places} locales × ${terms.length + combos.length} términos (peor caso ${need}, mejor caso ${est.bestCase})`, need)) return;
   $("count").value = "5"; $("mode").value = "generic";
   await doSearch({ quiet: true });
   const ids = state.places.slice(0, places);
   const lab = $("labHost"); lab.replaceChildren();
-  state.matrix = {}; state.labInfo = { perItemProbe: probeListItems() };
+  state.matrix = {}; state.matrixTerms = terms; state.labInfo = { perItemProbe: probeListItems() };
   setTab("terms");
   for (const p of ids) {
     budget.spend(1, "Advanced Place Details (laboratorio)"); paintBudget();
     const det = el("gmp-advanced-place-details"), req = el("gmp-place-details-place-request");
-    const rev = el("gmp-place-reviews", { query: TERMS[0] }), med = el("gmp-place-media", { query: TERMS[0] });
+    const rev = el("gmp-place-reviews", { query: terms[0] }), med = el("gmp-place-media", { query: terms[0] });
     det.append(req, el("gmp-place-name"), med, rev, el("gmp-place-attribution"));
     lab.append(el("div", { class: "labitem" }, [det]));
     req.place = p;
     state.matrix[p.id] = {};
-    for (const t of [...TERMS, ...combos]) {
-      if (t !== TERMS[0]) setAttr(rev, "query", t);
+    for (const t of [...terms, ...combos]) {
+      if (t !== terms[0]) setAttr(rev, "query", t);
       setAttr(med, "query", t, { free: true });
       const ok = await waitFor(rev, "gmp-load", 4500);
       let c; try { c = rev.searchReviewsCount; } catch { c = undefined; }
@@ -332,24 +339,111 @@ function probeListItems() {
   return probe;
 }
 async function compareQueries() {
-  const n = 10, need = TERMS.length * 2;
+  const terms = selTerms(), n = 10, need = 1 + terms.length;
+  if (!terms.length) return setStatus("Marca al menos un término.");
   if (!budget.canSpend(need)) return setStatus(`Necesita ${need} y quedan ${budget.remaining}.`);
-  if (!confirmRun("Comparar consultas A/B", need)) return;
+  if (!confirmRun(`Comparar consultas A (genérica, 1 vez) y B («restaurantes <término>», ${terms.length})`, need)) return;
   $("count").value = String(n);
+  $("mode").value = "generic"; $("term").value = terms[0]; await doSearch({ quiet: true });
+  const a = state.places.map(p => p.id);
+  state.lastA = state.places.slice();
+  state.compareIds = {};
   const rows = [];
-  for (const t of TERMS) {
-    $("term").value = t;
-    $("mode").value = "generic"; await doSearch({ quiet: true }); const a = state.places.map(p => p.id);
-    $("mode").value = "termq"; await doSearch({ quiet: true }); const b = state.places.map(p => p.id);
-    rows.push({ term: t, A: a.length, B: b.length, solape: Math.round(overlap(a, b) * 100) + " %" });
+  for (const t of terms) {
+    $("term").value = t; $("mode").value = "termq"; await doSearch({ quiet: true });
+    const b = state.places.map(p => p.id);
+    state.compareIds[t] = { A: a, B: b };
+    rows.push({ term: t, lang: TERM_LANG[t] || "", A: a.length, B: b.length, solape: Math.round(overlap(a, b) * 100) + " %" });
   }
-  state.compare = rows; renderTerms(); setTab("terms");
+  state.compare = rows; $("mode").value = "generic"; state.places = state.lastA; // el escaneo parte siempre de la consulta A
+  renderTerms(); setTab("terms");
+}
+
+// ---- Escaneo automático: recuento por local SIN abrir fichas a mano --------------------------------------------------
+// Para cada local de la búsqueda A se crea un Advanced Place Details (1 evento Pro por local según la hipótesis (a)) con un
+// gmp-place-reviews[query] y se lee searchReviewsCount tras gmp-load. Después se puede mostrar solo coincidencias y ordenar por recuento
+// pasando los ids a un Advanced Place List. Todo con API documentada; el uso comercial lo debe confirmar Google.
+async function scan() {
+  const n = Number($("scanN").value), term = $("term").value;
+  if (!state.places.length) return setStatus("Primero haz una búsqueda (modo A recomendado).");
+  const ids = state.places.slice(0, n), need = ids.length + 2;
+  if (!budget.canSpend(need)) return setStatus(`El escaneo necesita hasta ${need} y quedan ${budget.remaining}.`);
+  if (!confirmRun(`Escaneo automático de ${ids.length} locales con el término «${term}» (+1 lista de comprobación)`, need)) return;
+  const before = diag.snapshot();
+  const lab = $("scanLab"); lab.replaceChildren(); setTab("scan");
+  const counts = {}, t0 = performance.now();
+  for (let i = 0; i < ids.length; i += 3) {
+    await Promise.all(ids.slice(i, i + 3).map(async pl => {
+      budget.spend(1, "Advanced Place Details (escaneo)"); paintBudget();
+      const det = el("gmp-advanced-place-details"), req = el("gmp-place-details-place-request"), rev = el("gmp-place-reviews", { query: term });
+      det.append(req, el("gmp-place-name"), rev, el("gmp-place-attribution"));
+      lab.append(el("div", { class: "labitem" }, [det]));
+      const loaded = waitFor(rev, "gmp-load", 6000);
+      req.place = pl;
+      const ok = await loaded;
+      let c; try { c = rev.searchReviewsCount; } catch { c = undefined; }
+      counts[pl.id] = ok || typeof c === "number" ? c : null;
+    }));
+  }
+  state.scan = { term, ids: ids.map(p => p.id), counts, ms: Math.round(performance.now() - t0) };
+  styleMarkers();
+  diag.recordAction(`Escaneo automático (${ids.length} locales, «${term}»)`, diagDelta(before), `${state.scan.ms} ms`);
+  renderScan(); renderDiag();
+}
+function styleMarkers() {
+  const sc = state.scan; if (!sc) return;
+  for (const [id, m] of state.markers) {
+    const c = sc.counts[id], base = state.verified[id]?.level || "";
+    m.content.className = `pin ${base} ${c === undefined ? "" : typeof c !== "number" ? "mx" : c > 0 ? "m1" : "m0"}`;
+  }
+}
+/** Muestra una lista Advanced Place List con los ids dados y comprueba (propiedad pública `places`) si respeta el orden pedido. */
+async function showScanList(ids, label) {
+  if (!ids.length) return setStatus("No hay locales para mostrar con ese criterio.");
+  if (!budget.canSpend(1)) return setStatus("Presupuesto agotado.");
+  const before = diag.snapshot();
+  const l = spawn("gmp-advanced-place-list", { places: ids.map(i => `places/${i}`).join(" "), selectable: true }, `Advanced Place List (${label})`);
+  l.append(itemTemplate(state.scan?.term || ""), el("gmp-place-attribution", { "light-scheme-color": "gray", "dark-scheme-color": "white" }));
+  l.addEventListener("gmp-error", e => diag.error(JSON.stringify(e.detail ?? e.type)));
+  l.addEventListener("gmp-select", e => { if (e.place) selectPlace(e.place, "lista escaneo"); });
+  $("scanList").replaceChildren(el("h3", {}, [label]), l);
+  const ok = await waitFor(l, "gmp-load", 8000);
+  let got = []; try { got = (l.places || []).map(p => p.id); } catch { got = []; }
+  const sameOrder = got.length === ids.length && got.every((id, i) => id === ids[i]);
+  state.scanOrder = { label, requested: ids.length, returned: got.length, sameOrder, loaded: ok };
+  diag.recordAction(`Lista «${label}»`, diagDelta(before), `orden respetado: ${sameOrder ? "sí" : "no/sin dato"}`);
+  renderScan(); renderDiag();
+}
+function renderScan() {
+  const host = $("scanHost"), sc = state.scan;
+  if (!sc) { host.innerHTML = '<p class="small">Sin escaneo todavía. Haz una búsqueda y pulsa «Escaneo automático».</p>'; return; }
+  const sp = splitByCount(sc.ids, sc.counts), ranked = rankByCount(sc.ids, sc.counts);
+  const cmp = state.compareIds?.[sc.term], hidden = cmp ? hiddenCandidates(sc.ids, sc.counts, cmp.B) : null;
+  const rows = sc.ids.map((id, i) => row([`#${i + 1}`, id.slice(0, 10) + "…", cellText(sc.counts[id]), sc.counts[id] > 0 ? "coincide" : typeof sc.counts[id] === "number" ? "sin coincidencia" : "sin dato"])).join("");
+  host.innerHTML = `
+    <p class="small"><b>Término:</b> «${esc(sc.term)}» (${esc(TERM_LANG[sc.term] || "")}) · ${sc.ids.length} locales · ${sc.ms} ms. <b class="warn">El recuento no es una garantía de seguridad para celíacos.</b></p>
+    <div class="kv"><span>Con coincidencias</span><b>${sp.match.length}</b><span>Sin coincidencias</span><b>${sp.none.length}</b><span>Sin dato (propiedad no disponible)</span><b class="${sp.unknown.length ? "warn" : ""}">${sp.unknown.length}</b>
+    ${hidden ? `<span>Con coincidencias y NO devueltos por la consulta B «restaurantes ${esc(sc.term)}»</span><b>${hidden.length}</b>` : `<span>Candidatos «ocultos»</span><b>—</b>`}</div>
+    ${hidden ? "" : '<p class="small">Para calcular los candidatos «ocultos» ejecuta antes «Comparar consultas A/B» con este término y repite el escaneo.</p>'}
+    <table><thead><tr><th>#</th><th>id</th><th>recuento</th><th>estado</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="scanbtns"><button id="scMatch">Mostrar solo coincidencias (1 evento)</button><button id="scRank">Ordenar por recuento (1 evento)</button></div>
+    ${state.scanOrder ? `<p class="small">Última lista «${esc(state.scanOrder.label)}»: pedidos ${state.scanOrder.requested}, devueltos ${state.scanOrder.returned}, <b>orden respetado: ${state.scanOrder.sameOrder ? "sí" : "no / sin dato"}</b>.</p>` : ""}
+    <p class="small">Mostrar/ordenar usa solo el atributo documentado <code>places</code> del Advanced Place List. Si Google no permite ordenar o filtrar con estos recuentos en una app comercial, esto es solo una comprobación técnica (ver consulta a Google, punto 1).</p>`;
+  const b1 = $("scMatch"), b2 = $("scRank");
+  if (b1) b1.onclick = () => void showScanList(sp.match, "solo coincidencias");
+  if (b2) b2.onclick = () => void showScanList(ranked, "ordenadas por recuento");
 }
 
 // ------------------------------------------------------------------ paneles
 const row = cells => `<tr>${cells.map((c, i) => `<td${i && /^[\d.]+$/.test(String(c)) ? ' class="num"' : ""}>${esc(c)}</td>`).join("")}</tr>`;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function paintRecon() {
+  const s = diag.snapshot(), uiInst = s.instTotal - (s.inst["map-load (Dynamic Maps)"] || 0);
+  const r = reconcile({ inst: uiInst, updates: s.updates, billed: $("billed").value });
+  $("reconOut").innerHTML = `Componentes UI Kit instanciados: <b>${uiInst}</b> · actualizaciones: <b>${s.updates}</b> → (a) ${uiInst} · (b) ${uiInst + s.updates}.<br><b>${esc(r.verdict)}</b><br>Esta página solo cuenta lo que ELLA hace en esta pestaña; si recargas, el contador se reinicia: exporta el JSON antes.`;
+}
 function renderDiag() {
+  paintRecon();
   const host = $("diagHost"); if (!host) return;
   const s = diag.snapshot();
   const inst = Object.entries(s.inst).map(([k, v]) => row([k, v])).join("");
@@ -368,9 +462,10 @@ function renderDiag() {
 function download(name, text, type) { const a = el("a", { href: URL.createObjectURL(new Blob([redact(text)], { type })), download: name }); document.body.append(a); a.click(); a.remove(); }
 function renderTerms() {
   const host = $("termsHost");
-  const cols = [...TERMS, ...($("expCombos").checked ? COMBOS : [])];
+  const base = state.matrixTerms || selTerms();
+  const cols = [...base, ...($("expCombos").checked ? COMBOS : [])];
   const ids = Object.keys(state.matrix);
-  const sum = summarizeMatrix(state.matrix, TERMS);
+  const sum = summarizeMatrix(state.matrix, base);
   const head = `<tr><th>Local</th>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr>`;
   const body = ids.map((id, i) => row([`#${i + 1} ${id.slice(0, 8)}…`, ...cols.map(c => cellText(state.matrix[id][c]))])).join("");
   const combo = ids.map(id => COMBOS.map(c => `${esc(c)}: ${compareCombo(state.matrix[id], c.includes("celiac") ? ["gluten", "celiac"] : [], c).verdict}`).join(" · ")).join("<br>");
@@ -380,7 +475,7 @@ function renderTerms() {
     ${ids.length ? `<div class="kv"><span>Con coincidencias (términos simples)</span><b>${sum.withMatch.length}</b><span>Sin coincidencias</span><b>${sum.without.length}</b><span>Sin dato</span><b>${sum.unknown.length}</b></div>` : ""}
     ${combo ? `<h3>Combinaciones (pista, no verdad)</h3><p class="small">${combo}</p>` : ""}
     ${state.labInfo ? `<h3>Recuento por ítem de lista</h3><p class="small">Propiedad en el elemento lista: <b>${state.labInfo.perItemProbe.listHasCountProp ? "existe" : "no existe"}</b> · eventos de ítems recibidos: <b>${state.labInfo.perItemProbe.itemLoadEventsSeen}</b>. ${esc(state.labInfo.perItemProbe.note)}</p>` : ""}
-    ${state.compare ? `<h3>Consulta A («restaurantes» + filtro) vs B («restaurantes término»)</h3><table><thead><tr><th>término</th><th>A</th><th>B</th><th>solape de ids</th></tr></thead><tbody>${state.compare.map(r => row([r.term, r.A, r.B, r.solape])).join("")}</tbody></table>` : ""}`;
+    ${state.compare ? `<h3>Consulta A («restaurantes» + filtro) vs B («restaurantes término»)</h3><table><thead><tr><th>término</th><th>idioma</th><th>A</th><th>B</th><th>solape de ids</th></tr></thead><tbody>${state.compare.map(r => row([r.term, r.lang, r.A, r.B, r.solape])).join("")}</tbody></table>` : ""}`;
 }
 
 // ------------------------------------------------------------------ pestañas, tema, arranque
@@ -396,7 +491,8 @@ function applyTheme() {
 }
 function init() {
   if (MOCK) { document.body.append(el("div", { class: "mockwm" }, ["SIMULADO · no es Google"])); $("authorize").checked = true; $("key").value = ""; $("key").placeholder = "no hace falta en modo simulado"; }
-  $("term").append(...TERMS.map(t => el("option", { value: t }, [t])));
+  $("term").append(...[...TERMS, ...EXTRA_TERMS].map(t => el("option", { value: t }, [t])));
+  $("termChecks").append(...[...TERMS, ...EXTRA_TERMS].map(t => { const on = TERMS.includes(t); return el("label", {}, [el("input", { type: "checkbox", value: t, ...(on ? { checked: true } : {}) }), `${t} `, el("i", {}, [`(${TERM_LANG[t]})`])]); }));
   $("cities").append(...Object.entries(CITIES).map(([k, c]) => { const b = el("button", { "data-city": k, class: k === state.city ? "on" : "" }, [c.name]); b.onclick = () => goCity(k); return b; }));
   document.querySelectorAll(".tabs button").forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
   const refresh = () => { $("btnLoad").disabled = state.loaded || !(MOCK || ($("authorize").checked && $("key").value.trim().length > 10)); };
@@ -405,6 +501,8 @@ function init() {
   $("btnSearch").onclick = () => void doSearch();
   $("btnList").onclick = showList;
   $("btnBattery").onclick = () => void battery();
+  $("btnScan").onclick = () => void scan();
+  $("billed").oninput = paintRecon;
   $("btnTerms").onclick = () => void termsExperiment();
   $("btnCompare").onclick = () => void compareQueries();
   $("btnSeed").onclick = seed;
@@ -418,8 +516,8 @@ function init() {
     ac.addEventListener("gmp-error", e => diag.error(JSON.stringify(e.detail ?? e.type)));
     $("acHost").replaceChildren(ac);
   };
-  loadVerified(); renderSeedInfo(); applyTheme(); observe(); paintBudget(); renderDiag(); renderTerms();
+  loadVerified(); renderSeedInfo(); applyTheme(); observe(); paintBudget(); renderDiag(); renderTerms(); renderScan();
   $("mockLink").classList.toggle("hidden", MOCK);
-  window.__sb = { state, diag, get budget() { return budget; }, doSearch, selectPlace, goCity };
+  window.__sb = { state, diag, scan, showScanList, selTerms, get budget() { return budget; }, doSearch, selectPlace, goCity };
 }
 init();

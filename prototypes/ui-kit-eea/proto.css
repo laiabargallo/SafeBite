@@ -98,3 +98,8 @@ gmp-advanced-place-search, gmp-advanced-place-list, gmp-advanced-place-details {
   .layout { display: flex; flex-direction: column; }
   .mapwrap { height: 46vh; order: 1; } .panel.left { order: 0; border-right: 0; } .panel.right { order: 2; border-left: 0; }
 }
+
+.termchecks { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; font-size: .74rem; margin: 4px 0; }
+.termchecks label { display: flex; gap: 4px; margin: 0; align-items: center; } .termchecks i { color: var(--mute); font-style: normal; }
+.pin.m1 { box-shadow: 0 0 0 3px var(--ok), var(--shadow); } .pin.m0 { opacity: .45; } .pin.mx { outline: 2px dashed var(--mute); }
+.scanbtns { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
