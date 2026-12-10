@@ -127,3 +127,28 @@ Con esos datos cerraré las filas «pendiente».
 
 ## 8. Verificación de la aplicación principal
 `npx tsc -b`, `npm run lint`, `npm test` y `npm run build` (ver el commit): la app no se ha modificado; solo se añadieron `prototypes/`, `scripts/profit.mjs`, tres documentos y una línea de `.gitignore`.
+
+---
+
+## Pruebas reales con un proyecto independiente (10–11 dic 2026)
+
+> Proyecto de Google Cloud de pruebas, clave restringida por referente a `localhost:8080` y a **Maps JavaScript API + Places UI Kit**, cuota diaria «Places UI Kit – Advanced Query Requests per day» fijada en 150, tope de página 40–60. Biblioteca cargada: `google.maps.version` **3.67.4d** (canal `weekly`). Sin presupuesto de alertas (el usuario lo descartó); la protección real fue la cuota y el tope de la página. **Las cifras de facturación siguen pendientes** (Cloud Billing tarda 24–48 h).
+
+| # | Prueba | Resultado real | Estado |
+|---|---|---|---|
+| 1 | Restaurantes en Tarragona, Reus, Barcelona | Las tres búsquedas (modo A, 10 resultados) devolvieron tarjetas con fotos y reseñas reales y marcadores sincronizados. Valoración visual del usuario: «va todo perfecto». No hay capturas reales en el repositorio. | **Confirmado** (cualitativo) |
+| 2 | Genérica vs «restaurantes <término>» (Tarragona, 10) | Solape de ids A↔B: «gluten» 11 %, «sin gluten» 11 %, «gluten free» 0 %; «sense gluten» devolvió solo **3** resultados (0 % de solape). Es decir, añadir el término a la consulta de texto **cambia mucho** el conjunto devuelto. No dice si esos locales tienen reseñas sobre gluten. | **Confirmado** (listas) |
+| 3 | Locales no anunciados con reseñas de gluten | Requiere recuentos fiables. | **No concluyente** |
+| 4 | `searchReviewsCount` por local sin abrir fichas | **No obtenible en este proyecto**: el contenedor `gmp-advanced-place-details` carga (≈0,3–0,4 s) pero `gmp-place-reviews` **no emite `gmp-load`** y el valor leído es el 0 por defecto. Idéntico con el marcado exacto de la documentación («coffee») y con un término de control («pizza»). La consola avisa: «`<gmp-place-reviews>`/`<gmp-place-media>` está intentando usar propiedades avanzadas en un componente no avanzado». Sin `gmp-error`, sin peticiones fallidas en la pestaña Red. El entorno tiene definidos los elementos y las propiedades (`query`, `searchReviewsCount`, `searchMediaCount`). | **No funciona (causa sin determinar)** |
+| 5 | Mostrar solo coincidencias | Depende de la prueba 4. | **No evaluable** |
+| 6 | Ordenar por relevancia | Depende de la prueba 4. | **No evaluable** |
+| 7 | es / ca / en | Solo comparado el solape de listas (prueba 2). Sin recuentos no se mide la presencia en reseñas. | **Parcial** |
+| 8 | Eventos facturables | Instanciaciones contadas por la página: p. ej. 12 en una prueba completa (1 mapa + 1 búsqueda + 10 detalles). La cuota diaria de Google «Advanced Query Requests per day» existe, es **editable** y sube con el uso (41 consumidas en el momento de la captura). Cifra facturada: **pendiente** (Cloud Billing, 24–48 h). | **Pendiente** |
+| 9 | Aspecto real | Tarjetas, fotos, reseñas y mapa se muestran con el estilo de Google; valoración positiva del usuario. | **Confirmado** (cualitativo) |
+| 10 | Móvil | No probado. | **Pendiente** |
+
+**Hallazgos sobre cuotas:** existen cuotas **por día** y **por minuto** para «Places UI Kit – Advanced Query Requests» (6.000/min por defecto, editable); también «Query» y «Session». Las de «per user» figuran como ilimitadas. Esto **resuelve** la duda de si se podía poner un tope diario al UI Kit avanzado.
+
+**Errores propios corregidos durante la prueba (no son de Google):** (1) la primera versión leía el recuento tras un tiempo de espera y aceptaba el 0 por defecto; (2) `query` se fijaba en un elemento sin conectar; (3) los elementos de escaneo se recortaban a 80 px y no se veían; (4) una caché antigua del navegador sirvió un `proto.js` viejo. Todo ello está corregido, y la prueba mínima con el ejemplo literal de la documentación elimina la duda de construcción.
+
+**Conclusión provisional para la pregunta central** (¿puede SafeBite automatizar el descubrimiento de restaurantes con reseñas de gluten sin abrir cada fila?): **hoy no está demostrado**. Lo que sí funciona: buscar restaurantes por zona y por texto (y la búsqueda con término cambia el conjunto), mostrar fotos y reseñas reales con componentes oficiales y gestionar cuotas diarias. Lo que **no** hemos podido obtener: el filtro de reseñas por `query` ni su recuento, porque Google trata los elementos como no avanzados en este proyecto. Hay que preguntarlo a Google (ver `docs/consulta-google-support.md`, pregunta 0) antes de basar nada en ello. El recuento, aun si funcionara, **no es una garantía de seguridad** para personas celíacas.
