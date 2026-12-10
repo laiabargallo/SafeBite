@@ -226,6 +226,9 @@ async function doSearch({ recreate = true, quiet = false } = {}) {
   await waitFor(searchEl, "gmp-load", 6000);
 }
 /** Espera gmp-load en CUALQUIERA de los nodos (no burbujea: hay que escuchar en cada uno). Resuelve true solo si hubo evento. */
+const consoleMsgs = [];
+for (const k of ["warn", "error"]) { const orig = console[k].bind(console); console[k] = (...a) => { try { const m = redact(a.map(x => typeof x === "string" ? x : (x && x.message) || "").join(" ")).slice(0, 200); if (m && consoleMsgs.length < 30 && !consoleMsgs.includes(m)) consoleMsgs.push(m); } catch { /* nada */ } orig(...a); }; }
+window.__sbConsole = consoleMsgs;
 function waitAny(nodes, ev, ms) {
   return new Promise(res => {
     const hs = nodes.map(n => { const h = () => done(true); n.addEventListener(ev, h, { once: true }); return [n, h]; });
@@ -317,9 +320,10 @@ async function termsExperiment() {
   for (const p of ids) {
     budget.spend(1, "Advanced Place Details (laboratorio)"); paintBudget();
     const det = el("gmp-advanced-place-details"), req = el("gmp-place-details-place-request");
-    const rev = el("gmp-place-reviews", { query: terms[0] }), med = el("gmp-place-media", { query: terms[0] });
+    const rev = el("gmp-place-reviews"), med = el("gmp-place-media");
     det.append(req, el("gmp-place-name"), med, rev, el("gmp-place-attribution"));
     lab.append(el("div", { class: "labitem" }, [det]));
+    rev.setAttribute("query", terms[0]); med.setAttribute("query", terms[0]); // propiedades avanzadas: tras conectar
     req.place = p;
     state.matrix[p.id] = {};
     for (const t of [...terms, ...combos]) {
@@ -380,16 +384,23 @@ async function scan() {
   if (!confirmRun(`Escaneo automático de ${ids.length} locales con el término «${term}» (+1 lista de comprobación)`, need)) return;
   const before = diag.snapshot();
   const lab = $("scanLab"); lab.replaceChildren(); setTab("scan");
-  const counts = {}, loadSeen = {}, t0 = performance.now();
+  const counts = {}, loadSeen = {}, info = {}, t0 = performance.now();
   for (let i = 0; i < ids.length; i += 3) {
     await Promise.all(ids.slice(i, i + 3).map(async pl => {
       budget.spend(1, "Advanced Place Details (escaneo)"); paintBudget();
-      const det = el("gmp-advanced-place-details"), req = el("gmp-place-details-place-request"), rev = el("gmp-place-reviews", { query: term });
+      const det = el("gmp-advanced-place-details"), req = el("gmp-place-details-place-request"), rev = el("gmp-place-reviews");
       det.append(req, el("gmp-place-name"), rev, el("gmp-place-attribution"));
-      lab.append(el("div", { class: "labitem" }, [det]));
+      const item = el("div", { class: "labitem" }, [det]);
+      lab.append(item);
+      // `query` es una propiedad avanzada: se fija DESPUÉS de que el hijo esté dentro del Advanced Place Details ya conectado al documento.
+      rev.setAttribute("query", term);
+      try { item.scrollIntoView({ block: "nearest" }); } catch { /* sin efecto */ }
+      const tItem = performance.now(), errs = [];
+      for (const n of [det, rev]) n.addEventListener("gmp-error", e => errs.push(redact(JSON.stringify(e.detail ?? e.type)).slice(0, 120)));
       const loaded = waitAny([det, rev], "gmp-load", 8000);
       req.place = pl;
       const ok = await loaded;
+      info[pl.id] = { ms: Math.round(performance.now() - tItem), errs, hidden: document.hidden };
       if (ok) await sleep(400); // margen para que se asiente el recuento tras la carga
       let c; try { c = rev.searchReviewsCount; } catch { c = undefined; }
       // Sin evento gmp-load el valor puede ser el 0 por defecto: no se acepta como dato.
@@ -397,7 +408,7 @@ async function scan() {
       loadSeen[pl.id] = ok;
     }));
   }
-  state.scan = { term, ids: ids.map(p => p.id), counts, loadSeen, ms: Math.round(performance.now() - t0) };
+  state.scan = { term, ids: ids.map(p => p.id), counts, loadSeen, info, ms: Math.round(performance.now() - t0) };
   styleMarkers();
   diag.recordAction(`Escaneo automático (${ids.length} locales, «${term}»)`, diagDelta(before), `${state.scan.ms} ms`);
   renderScan(); renderDiag();
@@ -431,7 +442,7 @@ function renderScan() {
   if (!sc) { host.innerHTML = '<p class="small">Sin escaneo todavía. Haz una búsqueda y pulsa «Escaneo automático».</p>'; return; }
   const sp = splitByCount(sc.ids, sc.counts), ranked = rankByCount(sc.ids, sc.counts);
   const cmp = state.compareIds?.[sc.term], hidden = cmp ? hiddenCandidates(sc.ids, sc.counts, cmp.B) : null;
-  const rows = sc.ids.map((id, i) => row([`#${i + 1}`, id.slice(0, 10) + "…", cellText(sc.counts[id]), sc.counts[id] > 0 ? "coincide" : typeof sc.counts[id] === "number" ? "sin coincidencia" : "sin dato"])).join("");
+  const rows = sc.ids.map((id, i) => row([`#${i + 1}`, id.slice(0, 10) + "…", cellText(sc.counts[id]), (sc.counts[id] > 0 ? "coincide" : typeof sc.counts[id] === "number" ? "sin coincidencia" : "sin dato") + (sc.info?.[id] ? ` · ${sc.loadSeen[id] ? "gmp-load en " + sc.info[id].ms + " ms" : "sin gmp-load"}${sc.info[id].errs.length ? " · error: " + sc.info[id].errs[0] : ""}${sc.info[id].hidden ? " · pestaña en segundo plano" : ""}` : "")])).join("");
   host.innerHTML = `
     <p class="small"><b>Término:</b> «${esc(sc.term)}» (${esc(TERM_LANG[sc.term] || "")}) · ${sc.ids.length} locales · ${sc.ms} ms. <b class="warn">El recuento no es una garantía de seguridad para celíacos.</b></p>
     <div class="kv"><span>Con coincidencias</span><b>${sp.match.length}</b><span>Sin coincidencias</span><b>${sp.none.length}</b><span>Sin dato (propiedad no disponible)</span><b class="${sp.unknown.length ? "warn" : ""}">${sp.unknown.length}</b>
@@ -468,6 +479,7 @@ function renderDiag() {
     <table><thead><tr><th>Acción</th><th>inst. (componentes)</th><th>hijos</th><th>actual.</th><th>load</th><th>red</th><th>tipos</th><th>nota</th></tr></thead><tbody>${acts || row(["—", "", "", "", "", "", "", ""])}</tbody></table>
     <p class="small">Presupuesto: ${budget.spent}/${budget.max}. ${"PerformanceObserver" in window ? "" : "Este navegador no expone PerformanceObserver: la columna «red» no es fiable."}</p>
     <div class="row"><button id="exCsv">Exportar acciones (CSV)</button><button id="exJson">Exportar todo (JSON)</button></div>`;
+  host.insertAdjacentHTML("beforeend", `<h3>Avisos de la consola del navegador (redactados)</h3>${consoleMsgs.length ? "<ul class=\"small\">" + consoleMsgs.map(m => `<li>${esc(m)}</li>`).join("") + "</ul>" : '<p class="small">Ninguno.</p>'}`);
   $("exCsv").onclick = () => download("acciones.csv", toCSV(diag.actions.map(a => ({ ...a, net: JSON.stringify(a.net) }))), "text/csv");
   $("exJson").onclick = () => download("diagnostico.json", JSON.stringify({ mock: MOCK, snapshot: s, actions: diag.actions, matrix: state.matrix, compare: state.compare, labInfo: state.labInfo, budget: { max: budget.max, spent: budget.spent, log: budget.log } }, null, 2), "application/json");
 }
