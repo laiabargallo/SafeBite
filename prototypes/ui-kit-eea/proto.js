@@ -95,7 +95,7 @@ async function loadMaps() {
   state.loaded = true;
   $("mapHint").classList.add("hidden");
   $("modeBadge").textContent = MOCK ? "MODO SIMULADO" : "REAL"; $("modeBadge").className = "badge " + (MOCK ? "mock" : "real");
-  ["btnSearch", "btnList", "btnFull", "btnScan", "btnBattery", "btnTerms", "btnCompare", "btnSeed"].forEach(i => { $(i).disabled = false; });
+  ["btnSearch", "btnList", "btnFull", "btnEnv", "btnScan", "btnBattery", "btnTerms", "btnCompare", "btnSeed"].forEach(i => { $(i).disabled = false; });
   mapEl.innerMap?.setOptions?.({ clickableIcons: false, mapTypeControl: false, streetViewControl: false });
   mapEl.innerMap?.addListener?.("idle", () => { diag.events.push({ t: "map-idle" }); renderDiag(); });
   setStatus("Mapa cargado.");
@@ -457,12 +457,32 @@ async function fullTest() {
   }
   L.push(`\nDiagnóstico: instanciaciones ${snap.instTotal}, hijos ${snap.children ?? "-"}, errores ${snap.errors ?? "-"}`);
   L.push(`Avisos de consola: ${consoleMsgs.length ? consoleMsgs.join(" | ") : "ninguno"}`);
+  L.push("\n" + envReport());
   L.push("(El recuento no es una garantía de seguridad. Sin claves ni textos de reseñas.)");
   const txt = redact(L.join("\n"));
   box.innerHTML = `<h3>Informe</h3><textarea id="fullTxt" rows="16" readonly></textarea><div class="row"><button id="fullCopy">Copiar informe</button></div>`;
   $("fullTxt").value = txt;
   $("fullCopy").onclick = async () => { try { await navigator.clipboard.writeText(txt); setStatus("Informe copiado."); } catch { $("fullTxt").select(); setStatus("Selecciona el texto y cópialo (Ctrl+C)."); } };
   renderDiag();
+}
+
+/** Comprobación de entorno SIN peticiones a Google: versión de la librería y qué elementos/propiedades existen. */
+function envReport() {
+  const L = [`ENTORNO (sin peticiones) · ${MOCK ? "SIMULADO" : "GOOGLE REAL"}`];
+  try { L.push(`google.maps.version: ${window.google?.maps?.version ?? "no disponible"}`); } catch { L.push("google.maps.version: error"); }
+  for (const t of ["gmp-map", "gmp-advanced-place-search", "gmp-advanced-place-list", "gmp-advanced-place-details", "gmp-place-reviews", "gmp-place-media", "gmp-place-name", "gmp-place-attribution", "gmp-place-details-place-request", "gmp-place-text-search-request", "gmp-basic-place-autocomplete", "gmp-place-search", "gmp-place-details", "gmp-place-details-compact"]) {
+    const C = customElements.get(t); const pr = C?.prototype;
+    L.push(`  ${t}: ${C ? "definido" : "NO definido"}${C && /reviews|media/.test(t) ? ` · tiene query: ${pr && "query" in pr} · searchReviewsCount: ${pr && "searchReviewsCount" in pr} · searchMediaCount: ${pr && "searchMediaCount" in pr}` : ""}`);
+  }
+  try { const k = Object.keys(window.google?.maps?.places || {}).filter(n => /Element|UI|Advanced|Kit/i.test(n)); L.push(`google.maps.places (elementos/UI): ${k.join(", ") || "ninguno"}`); } catch { /* sin efecto */ }
+  L.push(`Avisos de consola: ${consoleMsgs.length ? consoleMsgs.join(" | ") : "ninguno"}`);
+  return redact(L.join("\n"));
+}
+function showEnv() {
+  const txt = envReport(), box = $("fullBox"); setTab("scan");
+  box.innerHTML = `<h3>Entorno</h3><textarea id="fullTxt" rows="14" readonly></textarea><div class="row"><button id="fullCopy">Copiar</button></div>`;
+  $("fullTxt").value = txt;
+  $("fullCopy").onclick = async () => { try { await navigator.clipboard.writeText(txt); setStatus("Copiado."); } catch { $("fullTxt").select(); setStatus("Selecciona el texto y cópialo (Ctrl+C)."); } };
 }
 function styleMarkers() {
   const sc = state.scan; if (!sc) return;
@@ -580,6 +600,7 @@ function init() {
   $("btnBattery").onclick = () => void battery();
   $("btnScan").onclick = () => void scan();
   $("btnFull").onclick = () => void fullTest();
+  $("btnEnv").onclick = () => showEnv();
   $("billed").oninput = paintRecon;
   $("btnTerms").onclick = () => void termsExperiment();
   $("btnCompare").onclick = () => void compareQueries();
