@@ -62,7 +62,7 @@ th { color: var(--ink-2); position: sticky; top: 30px; background: #fff; }
 td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: .78rem; margin: 6px 0; }
 .warn { color: var(--warn); font-weight: 600; } .okc { color: var(--ok); font-weight: 600; }
-.lab { margin-top: 10px; opacity: .9; } .lab .labitem { border: 1px dashed var(--line); padding: 4px; margin: 4px 0; max-height: 80px; overflow: hidden; }
+.lab { margin-top: 10px; opacity: .9; } .lab .labitem { border: 1px dashed var(--line); padding: 4px; margin: 4px 0; min-height: 160px; }
 .mockwm { position: fixed; right: 8px; bottom: 6px; background: var(--warn); color: #fff; font-weight: 800; padding: 3px 10px; border-radius: 999px; z-index: 99; font-size: .75rem; }
 
 /* ---- Tema SafeBite sobre los componentes de Google: SOLO propiedades CSS documentadas en «Custom styling» ---- */

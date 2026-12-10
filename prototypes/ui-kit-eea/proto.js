@@ -225,6 +225,9 @@ async function doSearch({ recreate = true, quiet = false } = {}) {
   if (!quiet) setStatus(`Búsqueda «${effectiveQuery(o.term, o.mode)}» (${o.n}).`);
   await waitFor(searchEl, "gmp-load", 6000);
 }
+const consoleMsgs = [];
+for (const k of ["warn", "error"]) { const orig = console[k].bind(console); console[k] = (...a) => { try { const m = redact(a.map(x => typeof x === "string" ? x : (x && x.message) || "").join(" ")).slice(0, 200); if (m && consoleMsgs.length < 30 && !consoleMsgs.includes(m)) consoleMsgs.push(m); } catch { /* nada */ } orig(...a); }; }
+window.__sbConsole = consoleMsgs;
 function waitFor(node, ev, ms) {
   return new Promise(res => {
     const t = setTimeout(() => { node.removeEventListener(ev, h); res(false); }, ms);
@@ -313,6 +316,7 @@ async function termsExperiment() {
     det.append(req, el("gmp-place-name"), med, rev, el("gmp-place-attribution"));
     lab.append(el("div", { class: "labitem" }, [det]));
     rev.setAttribute("query", terms[0]); med.setAttribute("query", terms[0]); // propiedades avanzadas: tras conectar
+    try { lab.lastElementChild.scrollIntoView({ block: "center" }); } catch { /* sin efecto */ }
     req.place = p;
     state.matrix[p.id] = {};
     for (const t of [...terms, ...combos]) {
@@ -374,8 +378,8 @@ async function scan() {
   const before = diag.snapshot();
   const lab = $("scanLab"); lab.replaceChildren(); setTab("scan");
   const counts = {}, loadSeen = {}, info = {}, t0 = performance.now();
-  for (let i = 0; i < ids.length; i += 3) {
-    await Promise.all(ids.slice(i, i + 3).map(async pl => {
+  for (let i = 0; i < ids.length; i += 2) { // de 2 en 2: los elementos deben estar VISIBLES (no recortados) para que los hijos carguen
+    await Promise.all(ids.slice(i, i + 2).map(async pl => {
       budget.spend(1, "Advanced Place Details (escaneo)"); paintBudget();
       const det = el("gmp-advanced-place-details"), req = el("gmp-place-details-place-request"), rev = el("gmp-place-reviews");
       det.append(req, el("gmp-place-name"), rev, el("gmp-place-attribution"));
@@ -383,7 +387,7 @@ async function scan() {
       lab.append(item);
       // `query` es una propiedad avanzada: se fija DESPUÉS de que el hijo esté dentro del Advanced Place Details ya conectado al documento.
       rev.setAttribute("query", term);
-      try { item.scrollIntoView({ block: "nearest" }); } catch { /* sin efecto */ }
+      try { item.scrollIntoView({ block: "center" }); } catch { /* sin efecto */ }
       const tItem = performance.now(), errs = [];
       for (const n of [det, rev]) n.addEventListener("gmp-error", e => errs.push(redact(JSON.stringify(e.detail ?? e.type)).slice(0, 120)));
       // Según la documentación, el recuento se lee en el gmp-load del PROPIO gmp-place-reviews (el del contenedor puede llegar antes).
@@ -400,6 +404,7 @@ async function scan() {
       // Sin evento gmp-load el valor puede ser el 0 por defecto: no se acepta como dato.
       counts[pl.id] = ok && typeof c === "number" ? c : null;
       loadSeen[pl.id] = ok;
+      item.remove(); // libera espacio para el siguiente lote
     }));
   }
   state.scan = { term, ids: ids.map(p => p.id), counts, loadSeen, info, ms: Math.round(performance.now() - t0) };
@@ -436,7 +441,7 @@ function renderScan() {
   if (!sc) { host.innerHTML = '<p class="small">Sin escaneo todavía. Haz una búsqueda y pulsa «Escaneo automático».</p>'; return; }
   const sp = splitByCount(sc.ids, sc.counts), ranked = rankByCount(sc.ids, sc.counts);
   const cmp = state.compareIds?.[sc.term], hidden = cmp ? hiddenCandidates(sc.ids, sc.counts, cmp.B) : null;
-  const rows = sc.ids.map((id, i) => row([`#${i + 1}`, id.slice(0, 10) + "…", cellText(sc.counts[id]), (sc.counts[id] > 0 ? "coincide" : typeof sc.counts[id] === "number" ? "sin coincidencia" : "sin dato") + (sc.info?.[id] ? ` · ${sc.loadSeen[id] ? "gmp-load(reviews) en " + sc.info[id].ms + " ms" + (sc.info[id].detMs != null ? ", detalle en " + sc.info[id].detMs + " ms" : "") + `, 1.ª lectura ${sc.info[id].first}, relectura +2,5 s ${sc.counts[id]}` : "sin gmp-load(reviews)"}${sc.info[id].errs.length ? " · error: " + sc.info[id].errs[0] : ""}${sc.info[id].hidden ? " · pestaña en segundo plano" : ""}` : "")])).join("");
+  const rows = sc.ids.map((id, i) => row([`#${i + 1}`, id.slice(0, 10) + "…", cellText(sc.counts[id]), (sc.counts[id] > 0 ? "coincide" : typeof sc.counts[id] === "number" ? "sin coincidencia" : "sin dato") + (sc.info?.[id] ? ` · ${sc.loadSeen[id] ? "gmp-load(reviews) en " + sc.info[id].ms + " ms" + (sc.info[id].detMs != null ? ", detalle en " + sc.info[id].detMs + " ms" : "") + `, 1.ª lectura ${sc.info[id].first}, relectura +2,5 s ${sc.counts[id]}` : "sin gmp-load(reviews)" + (sc.info[id].detMs != null ? ` (el contenedor sí cargó en ${sc.info[id].detMs} ms)` : "")}${sc.info[id].errs.length ? " · error: " + sc.info[id].errs[0] : ""}${sc.info[id].hidden ? " · pestaña en segundo plano" : ""}` : "")])).join("");
   host.innerHTML = `
     <p class="small"><b>Término:</b> «${esc(sc.term)}» (${esc(TERM_LANG[sc.term] || "")}) · ${sc.ids.length} locales · ${sc.ms} ms. <b class="warn">El recuento no es una garantía de seguridad para celíacos.</b></p>
     <div class="kv"><span>Con coincidencias</span><b>${sp.match.length}</b><span>Sin coincidencias</span><b>${sp.none.length}</b><span>Sin dato (propiedad no disponible)</span><b class="${sp.unknown.length ? "warn" : ""}">${sp.unknown.length}</b>
