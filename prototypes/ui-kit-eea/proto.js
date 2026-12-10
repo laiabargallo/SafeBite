@@ -225,6 +225,14 @@ async function doSearch({ recreate = true, quiet = false } = {}) {
   if (!quiet) setStatus(`Búsqueda «${effectiveQuery(o.term, o.mode)}» (${o.n}).`);
   await waitFor(searchEl, "gmp-load", 6000);
 }
+/** Espera gmp-load en CUALQUIERA de los nodos (no burbujea: hay que escuchar en cada uno). Resuelve true solo si hubo evento. */
+function waitAny(nodes, ev, ms) {
+  return new Promise(res => {
+    const hs = nodes.map(n => { const h = () => done(true); n.addEventListener(ev, h, { once: true }); return [n, h]; });
+    const t = setTimeout(() => done(false), ms);
+    function done(v) { clearTimeout(t); hs.forEach(([n, h]) => n.removeEventListener(ev, h)); res(v); }
+  });
+}
 function waitFor(node, ev, ms) {
   return new Promise(res => {
     const t = setTimeout(() => { node.removeEventListener(ev, h); res(false); }, ms);
@@ -317,9 +325,10 @@ async function termsExperiment() {
     for (const t of [...terms, ...combos]) {
       if (t !== terms[0]) setAttr(rev, "query", t);
       setAttr(med, "query", t, { free: true });
-      const ok = await waitFor(rev, "gmp-load", 4500);
+      const ok = await waitAny([det, rev], "gmp-load", 5500);
+      if (ok) await sleep(400);
       let c; try { c = rev.searchReviewsCount; } catch { c = undefined; }
-      state.matrix[p.id][t] = ok || typeof c === "number" ? c : null; // null = no hubo gmp-load ni valor
+      state.matrix[p.id][t] = ok && typeof c === "number" ? c : null; // null = sin gmp-load: el 0 por defecto no cuenta como dato
       state.matrix[p.id][`${t}|media`] = (() => { try { return med.searchMediaCount; } catch { return undefined; } })();
       await sleep(120);
     }
@@ -371,21 +380,24 @@ async function scan() {
   if (!confirmRun(`Escaneo automático de ${ids.length} locales con el término «${term}» (+1 lista de comprobación)`, need)) return;
   const before = diag.snapshot();
   const lab = $("scanLab"); lab.replaceChildren(); setTab("scan");
-  const counts = {}, t0 = performance.now();
+  const counts = {}, loadSeen = {}, t0 = performance.now();
   for (let i = 0; i < ids.length; i += 3) {
     await Promise.all(ids.slice(i, i + 3).map(async pl => {
       budget.spend(1, "Advanced Place Details (escaneo)"); paintBudget();
       const det = el("gmp-advanced-place-details"), req = el("gmp-place-details-place-request"), rev = el("gmp-place-reviews", { query: term });
       det.append(req, el("gmp-place-name"), rev, el("gmp-place-attribution"));
       lab.append(el("div", { class: "labitem" }, [det]));
-      const loaded = waitFor(rev, "gmp-load", 6000);
+      const loaded = waitAny([det, rev], "gmp-load", 8000);
       req.place = pl;
       const ok = await loaded;
+      if (ok) await sleep(400); // margen para que se asiente el recuento tras la carga
       let c; try { c = rev.searchReviewsCount; } catch { c = undefined; }
-      counts[pl.id] = ok || typeof c === "number" ? c : null;
+      // Sin evento gmp-load el valor puede ser el 0 por defecto: no se acepta como dato.
+      counts[pl.id] = ok && typeof c === "number" ? c : null;
+      loadSeen[pl.id] = ok;
     }));
   }
-  state.scan = { term, ids: ids.map(p => p.id), counts, ms: Math.round(performance.now() - t0) };
+  state.scan = { term, ids: ids.map(p => p.id), counts, loadSeen, ms: Math.round(performance.now() - t0) };
   styleMarkers();
   diag.recordAction(`Escaneo automático (${ids.length} locales, «${term}»)`, diagDelta(before), `${state.scan.ms} ms`);
   renderScan(); renderDiag();
@@ -470,7 +482,7 @@ function renderTerms() {
   const body = ids.map((id, i) => row([`#${i + 1} ${id.slice(0, 8)}…`, ...cols.map(c => cellText(state.matrix[id][c]))])).join("");
   const combo = ids.map(id => COMBOS.map(c => `${esc(c)}: ${compareCombo(state.matrix[id], c.includes("celiac") ? ["gluten", "celiac"] : [], c).verdict}`).join(" · ")).join("<br>");
   host.innerHTML = `
-    <p class="small"><b>Qué mide:</b> «searchReviewsCount» leído en un <code>gmp-place-reviews</code> con atributo <code>query</code>, un Advanced Place Details por local (propiedad pública documentada en la guía). «—» no probado · «n/d» la propiedad no devolvió un número · número = recuento. <b class="warn">No es una garantía de seguridad.</b></p>
+    <p class="small"><b>Qué mide:</b> «searchReviewsCount» leído en un <code>gmp-place-reviews</code> con atributo <code>query</code>, un Advanced Place Details por local (propiedad pública documentada en la guía). «—» no probado · «n/d» no hubo evento gmp-load en el plazo o la propiedad no devolvió un número (el 0 por defecto antes de cargar NO se acepta como dato) · número = recuento. <b class="warn">No es una garantía de seguridad.</b></p>
     ${ids.length ? `<table><thead>${head}</thead><tbody>${body}</tbody></table>` : '<p class="small">Sin datos todavía.</p>'}
     ${ids.length ? `<div class="kv"><span>Con coincidencias (términos simples)</span><b>${sum.withMatch.length}</b><span>Sin coincidencias</span><b>${sum.without.length}</b><span>Sin dato</span><b>${sum.unknown.length}</b></div>` : ""}
     ${combo ? `<h3>Combinaciones (pista, no verdad)</h3><p class="small">${combo}</p>` : ""}
