@@ -95,7 +95,7 @@ async function loadMaps() {
   state.loaded = true;
   $("mapHint").classList.add("hidden");
   $("modeBadge").textContent = MOCK ? "MODO SIMULADO" : "REAL"; $("modeBadge").className = "badge " + (MOCK ? "mock" : "real");
-  ["btnSearch", "btnList", "btnFull", "btnEnv", "btnScan", "btnBattery", "btnTerms", "btnCompare", "btnSeed"].forEach(i => { $(i).disabled = false; });
+  ["btnSearch", "btnList", "btnFull", "btnEnv", "btnDoc", "btnScan", "btnBattery", "btnTerms", "btnCompare", "btnSeed"].forEach(i => { $(i).disabled = false; });
   mapEl.innerMap?.setOptions?.({ clickableIcons: false, mapTypeControl: false, streetViewControl: false });
   mapEl.innerMap?.addListener?.("idle", () => { diag.events.push({ t: "map-idle" }); renderDiag(); });
   setStatus("Mapa cargado.");
@@ -484,6 +484,37 @@ function showEnv() {
   $("fullTxt").value = txt;
   $("fullCopy").onclick = async () => { try { await navigator.clipboard.writeText(txt); setStatus("Copiado."); } catch { $("fullTxt").select(); setStatus("Selecciona el texto y cópialo (Ctrl+C)."); } };
 }
+
+/** Prueba MÍNIMA: el marcado exacto de la documentación (analizado por el navegador con innerHTML), con su lugar y su término de ejemplo. 1–2 eventos. */
+async function docSample() {
+  const extra = state.places?.[0]?.id;
+  const need = extra ? 2 : 1;
+  if (!state.loaded || !budget.canSpend(need)) return setStatus(`Carga el mapa y deja ≥ ${need} de presupuesto.`);
+  if (!(MOCK || window.confirm(`Prueba mínima de la documentación: ${need} instanciación(es) Advanced Place Details (peticiones REALES). ¿Continuar?`))) return;
+  const box = $("fullBox"); setTab("scan"); box.innerHTML = '<p class="small">Probando… no cambies de pestaña.</p><div id="docLab"></div>';
+  const lab = $("docLab"), L = [`PRUEBA MÍNIMA DE LA DOCUMENTACIÓN · ${MOCK ? "SIMULADO" : "GOOGLE REAL"}`], t0 = performance.now();
+  const cases = [{ name: "ejemplo de la documentación", place: "ChIJT7FdmYiAhYAROFOvrIxRJDU", q: "coffee" }];
+  if (extra) cases.push({ name: "primer local de la última búsqueda", place: extra, q: "pizza" });
+  for (const c of cases) {
+    budget.spend(1, "Advanced Place Details (prueba mínima)"); paintBudget();
+    const holder = el("div", { class: "labitem" }); lab.append(holder);
+    holder.innerHTML = `<gmp-advanced-place-details><gmp-place-details-place-request place="places/${c.place}"></gmp-place-details-place-request><gmp-place-media query="${c.q}"></gmp-place-media><gmp-place-reviews query="${c.q}" rank-preference="newest"></gmp-place-reviews></gmp-advanced-place-details>`;
+    try { holder.scrollIntoView({ block: "center" }); } catch { /* sin efecto */ }
+    const det = holder.querySelector("gmp-advanced-place-details"), med = holder.querySelector("gmp-place-media"), rev = holder.querySelector("gmp-place-reviews");
+    const t = performance.now(), res = {}, errs = [];
+    for (const [k, n] of [["contenedor", det], ["media", med], ["reviews", rev]]) { n.addEventListener("gmp-load", () => { res[k] = Math.round(performance.now() - t); }); n.addEventListener("gmp-error", e => errs.push(`${k}: ${redact(JSON.stringify(e.detail ?? e.type)).slice(0, 100)}`)); }
+    await sleep(9000);
+    const rd = n => { try { return n; } catch { return "error"; } };
+    L.push(`\n[${c.name}] término «${c.q}»`, `  gmp-load contenedor: ${res["contenedor"] ?? "NO"} ms · media: ${res.media ?? "NO"} ms · reviews: ${res.reviews ?? "NO"} ms`, `  searchReviewsCount: ${rd(rev.searchReviewsCount)} · searchMediaCount: ${rd(med.searchMediaCount)}`, `  errores: ${errs.length ? errs.join(" | ") : "ninguno"}`, `  pestaña oculta durante la prueba: ${document.hidden ? "sí" : "no"}`);
+    await sleep(1500);
+  }
+  L.push(`\nAvisos de consola: ${consoleMsgs.length ? consoleMsgs.join(" | ") : "ninguno"}`, `Duración ${Math.round((performance.now() - t0) / 1000)} s · sin claves ni textos de reseñas.`);
+  const txt = redact(L.join("\n"));
+  box.insertAdjacentHTML("afterbegin", `<h3>Resultado</h3><textarea id="fullTxt" rows="12" readonly></textarea><div class="row"><button id="fullCopy">Copiar</button></div>`);
+  $("fullTxt").value = txt;
+  $("fullCopy").onclick = async () => { try { await navigator.clipboard.writeText(txt); setStatus("Copiado."); } catch { $("fullTxt").select(); setStatus("Selecciona el texto y cópialo (Ctrl+C)."); } };
+  renderDiag();
+}
 function styleMarkers() {
   const sc = state.scan; if (!sc) return;
   for (const [id, m] of state.markers) {
@@ -601,6 +632,7 @@ function init() {
   $("btnScan").onclick = () => void scan();
   $("btnFull").onclick = () => void fullTest();
   $("btnEnv").onclick = () => showEnv();
+  $("btnDoc").onclick = () => void docSample();
   $("billed").oninput = paintRecon;
   $("btnTerms").onclick = () => void termsExperiment();
   $("btnCompare").onclick = () => void compareQueries();
