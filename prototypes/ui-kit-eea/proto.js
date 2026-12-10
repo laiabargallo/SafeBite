@@ -516,6 +516,8 @@ function applyTheme() {
 function init() {
   if (MOCK) { document.body.append(el("div", { class: "mockwm" }, ["SIMULADO · no es Google"])); $("authorize").checked = true; $("key").value = ""; $("key").placeholder = "no hace falta en modo simulado"; }
   $("term").append(...[...TERMS, ...EXTRA_TERMS].map(t => el("option", { value: t }, [t])));
+  // Términos de CONTROL (no son de gluten): si dan recuentos > 0, el mecanismo de filtro funciona y un 0 en «gluten» es un 0 real.
+  $("term").append(...["pizza", "paella", "postre"].map(t => el("option", { value: t }, [`${t} (control, no es de gluten)`])));
   $("termChecks").append(...[...TERMS, ...EXTRA_TERMS].map(t => { const on = TERMS.includes(t); return el("label", {}, [el("input", { type: "checkbox", value: t, ...(on ? { checked: true } : {}) }), `${t} `, el("i", {}, [`(${TERM_LANG[t]})`])]); }));
   $("cities").append(...Object.entries(CITIES).map(([k, c]) => { const b = el("button", { "data-city": k, class: k === state.city ? "on" : "" }, [c.name]); b.onclick = () => goCity(k); return b; }));
   document.querySelectorAll(".tabs button").forEach(b => { b.onclick = () => setTab(b.dataset.tab); });
