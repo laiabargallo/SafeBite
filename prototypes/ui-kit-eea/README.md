@@ -71,6 +71,10 @@ Orden recomendado: 1 → 2 → 4 → 3 → 5 → 6 → 7 → 9 → 10 → (24–
 
 **Móvil real:** abre `http://<IP-de-tu-ordenador>:8080/index.html` desde el móvil (misma wifi), arrancando el servidor con `python3 -m http.server 8080 --bind 0.0.0.0` y **añadiendo ese referente** (`http://<IP>:8080/*`) a la clave. Quita ese referente al terminar.
 
+
+### Prueba completa de un clic
+Con el mapa cargado y un tope de **60**, el botón **«▶ Prueba completa»** hace, tras una sola confirmación: búsqueda A en Tarragona (10) → escaneo de 10 locales con el término de control «pizza» → escaneo con «gluten» → búsqueda B «restaurantes sin gluten» → escaneo con «gluten». Cuesta ≈ 38 unidades de riesgo (comprueba antes que la cuota diaria «Advanced Query Requests per day» tenga ≥ 45 libres). Deja la pestaña a primer plano. Al final muestra un **informe de texto** (sin claves ni textos de reseñas) para copiar. Si el primer escaneo no recibe ningún `gmp-load` del elemento de reseñas, se detiene para no gastar cuota.
+
 ## Probar
 1. `?mock=1` primero para familiarizarte (el contador y los paneles funcionan igual).
 2. Modo real: pega la clave, sube el tope si vas a hacer el experimento completo, marca la autorización y carga.

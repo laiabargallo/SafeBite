@@ -74,6 +74,13 @@ async function run(viewport, tag, full) {
     ok("ordenar por recuento: se lee el orden devuelto por la propiedad pública places", (await p.evaluate(() => window.__sb.state.scanOrder)).sameOrder === true);
     await p.click('[data-tab="diag"]'); await p.fill("#billed", "7");
     ok("conciliación con Cloud Billing muestra un veredicto sin inventar", (await p.locator("#reconOut").innerText()).length > 20);
+    // prueba completa de un clic: informe de texto con las tres pasadas y sin claves
+    await p.evaluate(() => { window.__sb.budget.max = 600; });
+    await p.click("#btnFull");
+    await p.waitForSelector("#fullTxt", { timeout: 120000 });
+    const rep = await p.inputValue("#fullTxt");
+    ok("prueba completa: informe con las 3 pasadas (A pizza, A gluten, B gluten)", rep.startsWith("INFORME PRUEBA COMPLETA") && /\[A «restaurantes»\] término «pizza»/.test(rep) && /\[A «restaurantes»\] término «gluten»/.test(rep) && /\[B «restaurantes sin gluten»\] término «gluten»/.test(rep), rep.slice(0, 80));
+    ok("prueba completa: el informe no contiene claves ni texto de reseñas", !/AIza/.test(rep) && !/RESEÑA/.test(rep));
     // el presupuesto bloquea
     const bud = await p.evaluate(() => { try { window.__sb.budget.spend(10_000, "x"); return "no bloqueó"; } catch (e) { return e.message; } });
     ok("el presupuesto bloquea cuando no cabe", /Presupuesto agotado/.test(bud));

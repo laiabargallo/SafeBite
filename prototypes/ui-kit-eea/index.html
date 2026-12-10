@@ -61,6 +61,7 @@
       <h2>4 · Pruebas guiadas</h2>
       <p class="small">Cada una muestra antes su coste previsto en «unidades de riesgo» y pide confirmación.</p>
       <div class="col">
+        <button id="btnFull" class="primary" disabled>▶ Prueba completa (una sola confirmación, informe final)</button>
         <button id="btnScan" disabled>Escaneo automático: recuento por local (sin abrir fichas)</button>
         <button id="btnBattery" disabled>Batería de acciones (facturación)</button>
         <button id="btnTerms" disabled>Experimento de términos (searchReviewsCount)</button>
@@ -109,7 +110,7 @@
       <div class="box" id="reconBox"><h2>Conciliación con Cloud Billing</h2>
         <p class="small">24–48 h después de la prueba: Billing → Reports → agrupar por SKU → «Places UI Kit (Advanced)» → eventos. Escríbelos aquí para compararlos con lo que ha contado la página.</p>
         <label class="row">Eventos en Cloud Billing <input id="billed" type="number" min="0" /></label><div id="reconOut" class="small"></div></div></div>
-    <div class="tabbody hidden" id="tab-scan"><div id="scanHost"></div><div id="scanLab" class="lab"></div><div id="scanList" class="host"></div></div>
+    <div class="tabbody hidden" id="tab-scan"><div id="fullBox"></div><div id="scanHost"></div><div id="scanLab" class="lab"></div><div id="scanList" class="host"></div></div>
     <div class="tabbody hidden" id="tab-terms"><div id="termsHost"></div><div id="labHost" class="lab"></div></div>
   </aside>
 </main>

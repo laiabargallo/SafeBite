@@ -95,7 +95,7 @@ async function loadMaps() {
   state.loaded = true;
   $("mapHint").classList.add("hidden");
   $("modeBadge").textContent = MOCK ? "MODO SIMULADO" : "REAL"; $("modeBadge").className = "badge " + (MOCK ? "mock" : "real");
-  ["btnSearch", "btnList", "btnScan", "btnBattery", "btnTerms", "btnCompare", "btnSeed"].forEach(i => { $(i).disabled = false; });
+  ["btnSearch", "btnList", "btnFull", "btnScan", "btnBattery", "btnTerms", "btnCompare", "btnSeed"].forEach(i => { $(i).disabled = false; });
   mapEl.innerMap?.setOptions?.({ clickableIcons: false, mapTypeControl: false, streetViewControl: false });
   mapEl.innerMap?.addListener?.("idle", () => { diag.events.push({ t: "map-idle" }); renderDiag(); });
   setStatus("Mapa cargado.");
@@ -267,7 +267,7 @@ function showList() {
 }
 
 // ---- Batería de acciones (facturación) -------------------------------------------------------------------------------
-const confirmRun = (title, est) => MOCK || window.confirm(`${title}\n\nUnidades de riesgo previstas (máx.): ${est}\nQuedan en el presupuesto: ${budget.remaining}\n\nLas peticiones son REALES. ¿Continuar?`);
+const confirmRun = (title, est) => MOCK || state.auto || window.confirm(`${title}\n\nUnidades de riesgo previstas (máx.): ${est}\nQuedan en el presupuesto: ${budget.remaining}\n\nLas peticiones son REALES. ¿Continuar?`);
 async function battery() {
   const steps = [
     ["Buscar una zona (5 restaurantes)", async () => { $("count").value = "5"; await doSearch(); }, 1],
@@ -395,7 +395,7 @@ async function scan() {
       const loaded = waitFor(rev, "gmp-load", 8000);
       req.place = pl;
       const ok = await loaded;
-      await detLoad.catch(() => 0);
+      await Promise.race([detLoad.catch(() => 0), sleep(300)]); // no esperar al contenedor si no emite gmp-load
       info[pl.id] = { ...(info[pl.id] || {}), ms: Math.round(performance.now() - tItem), errs, hidden: document.hidden };
       let c0; try { c0 = rev.searchReviewsCount; } catch { c0 = undefined; }
       if (ok) await sleep(2500); // relectura tardía: ¿cambia el valor tras la carga?
@@ -411,6 +411,58 @@ async function scan() {
   styleMarkers();
   diag.recordAction(`Escaneo automático (${ids.length} locales, «${term}»)`, diagDelta(before), `${state.scan.ms} ms`);
   renderScan(); renderDiag();
+  return JSON.parse(JSON.stringify(state.scan));
+}
+
+/** PRUEBA COMPLETA: una sola confirmación; lanza la secuencia de control y deja un informe de texto sin claves. */
+const FULL_PLAN = [["A", "pizza"], ["A", "gluten"], ["B", "gluten"]];
+async function fullTest() {
+  const need = 38;
+  if (!state.places || !state.loaded) return setStatus("Carga primero Google Maps.");
+  if (!budget.canSpend(need)) return setStatus(`La prueba completa necesita hasta ${need} unidades y quedan ${budget.remaining}. Recarga la página con un tope de 60.`);
+  const ok = MOCK || window.confirm(`PRUEBA COMPLETA (Tarragona)\n\n1) búsqueda A «restaurantes» (10)\n2) escaneo de 10 locales con el término de control «pizza»\n3) escaneo con «gluten»\n4) búsqueda B «restaurantes sin gluten» (10) y escaneo con «gluten»\n\nUnidades de riesgo previstas (máx.): ${need}\nQuedan: ${budget.remaining}\nCuota diaria de Google: comprueba que te quedan al menos ~45.\nTarda 1–2 minutos: NO cambies de pestaña ni de ventana.\n\nLas peticiones son REALES. ¿Continuar?`);
+  if (!ok) return;
+  state.auto = true; const box = $("fullBox"), t0 = performance.now(), out = [];
+  const log = t => { box.innerHTML = `<p class="small" role="status">${esc(t)}</p>`; };
+  try {
+    $("btnFull").disabled = true; setTab("scan");
+    await goCity("tarragona");
+    $("viewport").checked = true; $("count").value = "10"; $("scanN").value = "10";
+    for (const [mode, term] of FULL_PLAN) {
+      const key = `${mode}|${term}`;
+      if (mode === "A" && !out.some(o => o.mode === "A")) {
+        log("Buscando (A)…"); $("mode").value = "generic"; $("term").value = term; await doSearch({ quiet: true }); await sleep(1200);
+      }
+      if (mode === "B" && !out.some(o => o.mode === "B")) {
+        log("Buscando (B «sin gluten»)…"); $("mode").value = "termq"; $("term").value = "sin gluten"; await doSearch({ quiet: true }); await sleep(1200);
+      }
+      if (!state.places.length) { out.push({ mode, term, err: "la búsqueda no devolvió locales" }); break; }
+      log(`Escaneando ${key}… (1–2 min; no cambies de pestaña)`);
+      $("term").value = term;
+      const sc = await scan();
+      if (!sc) { out.push({ mode, term, err: "escaneo cancelado" }); break; }
+      out.push({ mode, term, sc });
+      const withLoad = sc.ids.filter(id => sc.loadSeen[id]).length;
+      if (!withLoad) { out.push({ mode, term, err: "ningún gmp-load de ressenyes: se detiene para no gastar cuota" }); break; }
+    }
+  } catch (e) { out.push({ err: `excepción: ${redact(String(e && e.message || e)).slice(0, 160)}` }); }
+  finally { state.auto = false; $("btnFull").disabled = false; }
+  const snap = diag.snapshot();
+  const L = [`INFORME PRUEBA COMPLETA · ${MOCK ? "SIMULADO" : "GOOGLE REAL"} · ${Math.round((performance.now() - t0) / 1000)} s · presupuesto ${budget.spent}/${budget.max}`];
+  for (const o of out) {
+    if (o.err) { L.push(`!! ${o.mode || ""} ${o.term || ""}: ${o.err}`); continue; }
+    const sc = o.sc, nums = sc.ids.filter(id => typeof sc.counts[id] === "number"), pos = nums.filter(id => sc.counts[id] > 0);
+    L.push(`\n[${o.mode === "A" ? "A «restaurantes»" : "B «restaurantes sin gluten»"}] término «${o.term}» · ${sc.ids.length} locales · ${sc.ms} ms · con número: ${nums.length} · con recuento>0: ${pos.length} · n/d: ${sc.ids.length - nums.length}`);
+    sc.ids.forEach((id, i) => { const f = sc.info?.[id] || {}; L.push(`  #${i + 1} ${id.slice(0, 10)} · recuento ${sc.counts[id] ?? "n/d"} (1.ª lectura ${f.first ?? "-"}) · load reviews ${sc.loadSeen[id] ? f.ms + " ms" : "NO"} · load contenedor ${f.detMs ?? "NO"}${f.errs?.length ? " · error " + f.errs[0] : ""}${f.hidden ? " · pestaña oculta" : ""}`); });
+  }
+  L.push(`\nDiagnóstico: instanciaciones ${snap.instTotal}, hijos ${snap.children ?? "-"}, errores ${snap.errors ?? "-"}`);
+  L.push(`Avisos de consola: ${consoleMsgs.length ? consoleMsgs.join(" | ") : "ninguno"}`);
+  L.push("(El recuento no es una garantía de seguridad. Sin claves ni textos de reseñas.)");
+  const txt = redact(L.join("\n"));
+  box.innerHTML = `<h3>Informe</h3><textarea id="fullTxt" rows="16" readonly></textarea><div class="row"><button id="fullCopy">Copiar informe</button></div>`;
+  $("fullTxt").value = txt;
+  $("fullCopy").onclick = async () => { try { await navigator.clipboard.writeText(txt); setStatus("Informe copiado."); } catch { $("fullTxt").select(); setStatus("Selecciona el texto y cópialo (Ctrl+C)."); } };
+  renderDiag();
 }
 function styleMarkers() {
   const sc = state.scan; if (!sc) return;
@@ -527,6 +579,7 @@ function init() {
   $("btnList").onclick = showList;
   $("btnBattery").onclick = () => void battery();
   $("btnScan").onclick = () => void scan();
+  $("btnFull").onclick = () => void fullTest();
   $("billed").oninput = paintRecon;
   $("btnTerms").onclick = () => void termsExperiment();
   $("btnCompare").onclick = () => void compareQueries();
