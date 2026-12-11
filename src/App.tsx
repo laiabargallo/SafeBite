@@ -669,7 +669,7 @@ export default function App() {
         <div className={"explore" + (allEntries.length ? "" : " empty")} data-keepscroll>
           <section className="cover">
             <div className="cover-in">
-              <div className="brand-wrap"><div className="brand"><Logo size={30} /><span className="wordmark">Glu<b>Here</b></span></div><p className="tagline">{t("tagline")}</p></div>
+              <div className="brand"><Logo size={30} /><span className="wordmark">Glu<b>Here</b></span></div>
               <h1>{t("hero.title")}</h1>
               <p className="cover-sub">{t("hero.text")}</p>
               <form className="searchform" onSubmit={searchName}>

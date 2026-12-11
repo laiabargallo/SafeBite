@@ -282,7 +282,7 @@ form .primary, .primary { border-radius: 999px; padding: 11px 22px; }
 .primary { background: var(--forest); color: #fff; border: 1.5px solid var(--forest); font-weight: 650; cursor: pointer; }
 .primary:disabled { opacity: .55; }
 .wordmark { font-family: var(--display); font-weight: 800; letter-spacing: -.035em; } .wordmark b { color: inherit; font-weight: 800; }
-.logo { display: block; flex: none; }
+.logo { color: var(--forest); flex: none; }
 
 
 /* =====================================================================
@@ -491,6 +491,4 @@ dialog select:focus-visible, dialog input:focus-visible, dialog textarea:focus-v
 .cover-arch > img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ph-cap { position: absolute; left: 14px; bottom: 14px; font: 600 .72rem var(--body); background: rgba(22,27,34,.72); color: #fff; padding: 4px 10px; border-radius: 999px; }
 
-.brand-wrap { display: grid; gap: 6px; }
-.tagline { margin: 0; font: 700 .78rem var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--forest); }
-@media (min-width: 800px) { .cover-in > .brand-wrap { grid-area: b; } }
+@media (min-width: 800px) { .ph-cap { left: auto; right: 16px; } }
