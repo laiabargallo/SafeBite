@@ -1,4 +1,4 @@
-# SafeBite — Restaurantes sin gluten
+# GluHere — Restaurantes sin gluten
 
 Web app móvil para encontrar restaurantes sin gluten cerca de ti, en cualquier país.
 Los datos salen de OpenStreetMap (`diet:gluten_free`) y se muestran como no verificados
@@ -11,7 +11,7 @@ npm run dev
 
 ## Locales propios (`public/locales.json`)
 
-Aquí se añaden los locales que SafeBite ha **comprobado uno a uno** mirando la web, la carta
+Aquí se añaden los locales que GluHere ha **comprobado uno a uno** mirando la web, la carta
 o las redes del propio local. No se copian listas de otras webs o apps.
 
 ```json

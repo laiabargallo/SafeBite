@@ -103,7 +103,7 @@ interface PlaceDetails {
 }
 
 const photoCache = new Map<string, Photo | null>();
-/** Foto de un sitio de SafeBite. Solo se guarda el place_id (permitido); la foto se vuelve a pedir en cada sesión. */
+/** Foto de un sitio de GluHere. Solo se guarda el place_id (permitido); la foto se vuelve a pedir en cada sesión. */
 export async function fetchPhoto(r: Restaurant, lang: Lang): Promise<Photo | null> {
   if (photoCache.has(r.id)) return photoCache.get(r.id) ?? null;
   try {

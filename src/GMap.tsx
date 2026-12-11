@@ -44,7 +44,7 @@ function popup(lines: (string | { href: string; text: string })[], photo?: { nam
   return div;
 }
 
-/** Chincheta propia (SVG): maciza = sitio de SafeBite/OpenStreetMap con su color de nivel; hueca = descubierto en reseñas de Google. */
+/** Chincheta propia (SVG): maciza = sitio de GluHere/OpenStreetMap con su color de nivel; hueca = descubierto en reseñas de Google. */
 function pin(color: string, opts: { hollow: boolean; selected: boolean }): google.maps.Icon {
   const k = opts.selected ? 1.3 : 1;
   const w = Math.round(30 * k), h = Math.round(40 * k);
@@ -187,7 +187,7 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, onPoi, 
     markers.current.forEach(x => x.setMap(null));
     markers.current = [];
     reg.current = {};
-    // Punto macizo = sitio de SafeBite/OpenStreetMap. Anillo hueco = descubierto en reseñas de Google (sin comprobar).
+    // Punto macizo = sitio de GluHere/OpenStreetMap. Anillo hueco = descubierto en reseñas de Google (sin comprobar).
     const add = (key: string, lat: number, lng: number, color: string, _scale: number, hollow: boolean, content: HTMLElement, click?: () => void) => {
       const sel = key === selId;
       const mk = new google.maps.Marker({

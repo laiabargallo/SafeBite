@@ -4,7 +4,7 @@
 // 3 = 100% sin gluten (cocina totalmente libre de gluten)
 export type SafetyLevel = 1 | 2 | 3;
 
-// osm = OpenStreetMap · curated = comprobado por SafeBite · user = propuesto por un usuario
+// osm = OpenStreetMap · curated = comprobado por GluHere · user = propuesto por un usuario
 export type Source = "osm" | "curated" | "user";
 
 export interface Restaurant {

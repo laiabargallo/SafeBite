@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 72" role="img" aria-label="GluHere">
+  <defs>
+    <linearGradient id="g" x1="14" y1="4" x2="50" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFD867"/>
+      <stop offset="0.55" stop-color="#FFA24C"/>
+      <stop offset="1" stop-color="#E8751A"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(4 4)">
+  <path fill="url(#g)" d="M32 2.500C17.400 2.500 6 13.700 6 28c0 8.600 4.800 15.500 10.600 21.600C22.500 55.700 28.200 59.600 32 62.500c3.800-2.900 9.500-6.800 15.400-12.900C53.200 43.500 58 36.600 58 28 58 13.700 46.600 2.500 32 2.500z"/>
+  <path d="M20.500 29l8 8 15.500-16.500" fill="none" stroke="#2B2118" stroke-width="5.500" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+  <text x="84" y="50" font-family="'Bricolage Grotesque','Inter',system-ui,-apple-system,'Segoe UI',sans-serif" font-size="46" font-weight="800" letter-spacing="-1.400" fill="#2B2118">Glu<tspan fill="#E8751A">Here</tspan></text>
+</svg>

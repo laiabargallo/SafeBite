@@ -1,4 +1,4 @@
--- SafeBite · esquema de la base de datos (Supabase / PostgreSQL)
+-- GluHere · esquema de la base de datos (Supabase / PostgreSQL)
 -- Pégalo entero en Supabase → SQL Editor → Run.
 
 create table if not exists public.places (
@@ -45,7 +45,7 @@ grant insert on public.places to authenticated;
 
 -- ====================================================================
 -- PANEL DE MODERACIÓN (solo para la persona administradora)
--- Sustituye TU_EMAIL por el correo con el que entras en SafeBite y ejecuta este bloque.
+-- Sustituye TU_EMAIL por el correo con el que entras en GluHere y ejecuta este bloque.
 -- ====================================================================
 create or replace function public.is_admin() returns boolean
 language sql stable security definer set search_path = public as $$

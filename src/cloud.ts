@@ -25,7 +25,7 @@ interface PlaceRow {
   verified: boolean;
 }
 
-/** Locales aprobados por SafeBite (los pendientes no se ven). */
+/** Locales aprobados por GluHere (los pendientes no se ven). */
 export async function fetchApproved(): Promise<Restaurant[]> {
   const c = await client();
   const { data, error } = await c.from("places").select("*").eq("status", "approved");

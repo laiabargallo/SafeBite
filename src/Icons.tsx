@@ -26,12 +26,19 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof P; siz
   );
 }
 
-/** Marca provisional de SafeBite: una chincheta de mapa con un check (lugar seguro). */
+/** Marca de GluHere: una chincheta de mapa con un check (aquí es seguro). */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path fill="#FFB347" d="M16 2.5C9.6 2.5 4.5 7.6 4.5 13.9c0 7.7 11.5 15.6 11.5 15.6s11.5-7.9 11.5-15.6C27.5 7.6 22.4 2.5 16 2.5z" />
-      <path d="M10.8 14.2l3.7 3.7 6.8-7.3" stroke="#2b2118" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="gh-g" x1="14" y1="4" x2="50" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#FFD867" />
+          <stop offset=".55" stopColor="#FFA24C" />
+          <stop offset="1" stopColor="#E8751A" />
+        </linearGradient>
+      </defs>
+      <path fill="url(#gh-g)" d="M32 2.5C17.4 2.5 6 13.7 6 28c0 8.6 4.8 15.5 10.6 21.6C22.5 55.7 28.2 59.6 32 62.5c3.8-2.9 9.5-6.8 15.4-12.9C53.2 43.5 58 36.6 58 28 58 13.7 46.6 2.5 32 2.5z" />
+      <path d="M20.5 29l8 8 15.5-16.5" fill="none" stroke="#2B2118" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
