@@ -1,15 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, CircleMarker, Popup, useMap } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
+import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import type { User } from "@supabase/supabase-js";
 import { searchGlutenFree } from "./osm";
 import { Icon, Logo } from "./Icons";
+import { Detail, PlaceCard, RailCard, Slide, Thumb, type Entry } from "./ui";
+import { distKm, fmtKm } from "./geo";
 import GMap, { type MapCtl } from "./GMap";
 import GoogleBox, { GIcon, Highlight } from "./GoogleBox";
-import { autocomplete, discoverGoogle, fetchPhoto, geocode, googleEnabled, photoUrl, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
+import { autocomplete, discoverGoogle, fetchPhoto, geocode, googleEnabled, googleErrorKey, googleMapsEnabled, photoLimit, placeById, proposalFrom, type Proposal, searchByName, type Candidate, type Photo, type SearchHit, type Signal } from "./google";
 import Admin from "./Admin";
-import { adminList, cloudEnabled, fetchApproved, isAdmin, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
+import { EvidenceView, ReportDialog, ReviewPill } from "./VerificationBox";
+import { adminList, cloudEnabled, DUPLICATE_PLACE, fetchApproved, isAdmin, LEVEL0_UNSUPPORTED, providers, signIn, signInGoogle, signOut, submitPlace, watchUser } from "./cloud";
 import { LEVEL_COLOR, type Restaurant, type SafetyLevel } from "./types";
+import { classifyCandidate, countByGoogle, countByLevel, countByTrust, describe, googleState, matchesFilters, trustOf, verificationOf, type Description, type GoogleFilter, type Trust, type TrustFilter, type Verification } from "./classification";
+import { sourcesText, trustText } from "./labels";
 import { LANGS, setLang, t, useLang, type Key, type Lang, type Vars } from "./i18n";
 
 type Status = { k: Key; v?: Vars };
@@ -47,6 +53,11 @@ function GrabMap({ mapRef }: { mapRef: React.MutableRefObject<MapCtl | null> }) 
   return null;
 }
 
+/** Chincheta en píldora (Leaflet): distancia al centro de la búsqueda, ✓ si está verificado. */
+function pillIcon(km: string, level: SafetyLevel, verified: boolean, selected: boolean) {
+  return L.divIcon({ className: "pillwrap", iconSize: [0, 0], html: `<span class="pp lv${level}${selected ? " sel" : ""}${verified ? " ver" : ""}">${verified ? "✓ " : ""}${km || "·"}${km ? "<small>km</small>" : ""}</span>` });
+}
+
 const CITIES: { name: Record<Lang, string>; lat: number; lng: number }[] = [
   { name: { es: "Barcelona", ca: "Barcelona", en: "Barcelona", fr: "Barcelone" }, lat: 41.3874, lng: 2.1686 },
   { name: { es: "Madrid", ca: "Madrid", en: "Madrid", fr: "Madrid" }, lat: 40.4168, lng: -3.7038 },
@@ -58,56 +69,60 @@ const CITIES: { name: Record<Lang, string>; lat: number; lng: number }[] = [
   { name: { es: "Nueva York", ca: "Nova York", en: "New York", fr: "New York" }, lat: 40.7128, lng: -74.006 },
 ];
 
-function Rating({ r, n }: { r?: number; n?: number }) {
-  if (r == null) return null;
-  return (
-    <span className="rating">
-      <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f5a524" d="M12 2.8l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.6 6.1 20.8l1.2-6.5L2.5 9.7l6.6-.9z" /></svg>
-      {r}{n != null && <em>({n})</em>}
-    </span>
-  );
+
+/** Miniatura: foto de Google si hay; si no, una ficha de color con la inicial. La foto lleva siempre el nombre de su autor.
+ *  La imagen se pide a Google SOLO cuando la miniatura entra en pantalla (cada foto es una petición facturable). */
+function Badge({ level }: { level: SafetyLevel }) {
+  return <span className="pill" style={{ ["--c" as string]: LEVEL_COLOR[level] }}><i />{t(`level.${level}.label` as Key)}</span>;
 }
 
-/** Miniatura: foto de Google si hay; si no, una ficha de color con la inicial. La foto lleva siempre el nombre de su autor. */
-function Thumb({ photo, name, color }: { photo?: Photo; name: string; color?: string }) {
-  if (photo) {
-    return (
-      <div className="thumbwrap">
-        <img className="thumb" src={photoUrl(photo.name, 260)} loading="lazy" alt="" />
-        {photo.author && <small title={photo.author}>© {photo.author}</small>}
-      </div>
-    );
-  }
+/** Fiabilidad de la información: cuatro aspectos distintos. Solo "verificado" lleva escudo; lo inferido nunca lleva icono de confirmación. */
+function TrustTag({ trust, sources, verification, lang }: { trust: Trust; sources: Description["sources"]; verification?: Verification; lang: Lang }) {
+  const icon = trust === "verified" ? <Icon name="shield" size={12} /> : trust === "declared" ? <Icon name="info" size={12} /> : trust === "reviews" ? <GIcon /> : null;
+  return <span className={"trust " + trust}>{icon}{trustText(trust, sources, verification, lang)}</span>;
+}
+
+function Tags({ d, verification, lang, extra }: { d: Description; verification?: Verification; lang: Lang; extra?: React.ReactNode }) {
   return (
-    <div className="thumbwrap">
-      <div className="thumb ph" style={{ background: `color-mix(in srgb, ${color ?? "#ffa24c"} 28%, white)` }}>{name.trim().charAt(0).toUpperCase()}</div>
+    <div className="pills">
+      <Badge level={d.level} />
+      <TrustTag trust={d.trust} sources={d.sources} verification={verification} lang={lang} />
+      {d.caution && <span className="gsig warn"><Icon name="alert" size={12} />{t("g.cautionTag")}</span>}
+      {extra}
     </div>
   );
 }
 
-function Badge({ level }: { level: SafetyLevel }) {
-  return <span className="pill" style={{ ["--c" as string]: LEVEL_COLOR[level] }}><i />{t(`level.${level}.label` as Key)}</span>;
-}
+const Notice = () => <p className="notice"><Icon name="alert" size={14} />{t("notice.confirm")}</p>;
+
+type QuickKey = "all" | "verified" | "protocol" | "gf100";
+const QUICK: { k: QuickKey; label: Key }[] = [
+  { k: "all", label: "chip.all" }, { k: "verified", label: "chip.verified" }, { k: "protocol", label: "chip.protocol" }, { k: "gf100", label: "chip.gf100" },
+];
+
+const TRUST_FILTERS: TrustFilter[] = ["all", "verified", "declared", "reviews", "insufficient"];
 
 export default function App() {
   const lang = useLang();
   const [items, setItems] = useState<Restaurant[]>([]);
   const mapRef = useRef<MapCtl | null>(null);
   const [gmFailed, setGmFailed] = useState(false);
-  const useGoogleMap = googleEnabled && !gmFailed;
+  const useGoogleMap = googleMapsEnabled && !gmFailed;
   const [status, setStatus] = useState<Status>({ k: "status.start" });
   const [loading, setLoading] = useState(false);
   const [moved, setMoved] = useState(false); // el mapa se ha alejado de la última zona buscada
   const lastSearch = useRef<{ lat: number; lng: number } | null>(null);
   const [query, setQuery] = useState("");
-  const [minLevel, setMinLevel] = useState<SafetyLevel>(1);
-  const [onlyVerified, setOnlyVerified] = useState(false);
+  const [minLevel, setMinLevel] = useState<SafetyLevel>(0);
+  const [trustFilter, setTrustFilter] = useState<TrustFilter>("all");
+  const [googleFilter, setGoogleFilter] = useState<GoogleFilter>("all");
   const [selId, setSelId] = useState<string>();
   const [adding, setAdding] = useState(false);
   const [exportText, setExportText] = useState<string>();
   const [newVersion, setNewVersion] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [reportFor, setReportFor] = useState<Restaurant | null>(null);
   const [loginMsg, setLoginMsg] = useState<{ k: Key; v?: Vars }>();
   const [sending, setSending] = useState(false);
   const [googleOn, setGoogleOn] = useState(false);
@@ -115,16 +130,27 @@ export default function App() {
   const [photos, setPhotos] = useState<Record<string, Photo | null>>({});
   const [signals, setSignals] = useState<Record<string, Signal>>({});
   const [discovering, setDiscovering] = useState(false);
-  const [discErr, setDiscErr] = useState<string>();
+  const [discErr, setDiscErr] = useState<ReturnType<typeof googleErrorKey>>();
+  const [moreGoogle, setMoreGoogle] = useState(false);
+  const lastDisc = useRef<{ lat: number; lng: number; r: number; known: Restaurant[] } | null>(null);
+  const photoSpent = useRef(0); // miniaturas de sitios conocidos pedidas en esta búsqueda (tope: photoLimit())
   const [hits, setHits] = useState<{ q: string; list: SearchHit[] }>();
   const [nameBusy, setNameBusy] = useState(false);
   const [sugg, setSugg] = useState<{ id: string; text: string }[]>([]);
   const sessionTok = useRef(crypto.randomUUID());
-  const [view, setView] = useState<"map" | "list">(() => (window.matchMedia("(max-width: 799px)").matches ? "list" : "map"));
+  const [view, setView] = useState<"map" | "list">("list");
   const [admin, setAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [pendingN, setPendingN] = useState(0);
   const [prefill, setPrefill] = useState<Proposal>();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const railRef = useRef<HTMLDivElement>(null);
+  const [origin, setOrigin] = useState<{ lat: number; lng: number } | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [favOnly, setFavOnly] = useState(false);
+  const [favs, setFavs] = useState<Set<string>>(() => { try { return new Set<string>(JSON.parse(localStorage.getItem("gluhere:favs") ?? "[]")); } catch { return new Set<string>(); } });
+  const toggleFav = (id: string) => setFavs(prev => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); try { localStorage.setItem("gluhere:favs", JSON.stringify([...n])); } catch { /* ignorar */ } return n; });
 
   useEffect(() => {
     // ¿Hay una versión más nueva publicada? Se comprueba al abrir y al volver a la pestaña.
@@ -143,8 +169,12 @@ export default function App() {
     // Locales comprobados por SafeBite: se editan en public/locales.json
     fetch("./locales.json")
       .then(r => (r.ok ? r.json() : []))
-      .then((list: Omit<Restaurant, "id" | "source" | "verified">[]) => {
-        const curated: Restaurant[] = list.map((x, i) => ({ ...x, id: `cur-${i}`, source: "curated", verified: true }));
+      .then((list: (Omit<Restaurant, "id" | "sources" | "verification"> & { verification?: Verification })[]) => {
+        // Solo cuenta como verificado si la entrada trae fecha y nota de la comprobación; si no, es información aportada.
+        const curated: Restaurant[] = list.map((x, i) => {
+          const v = verificationOf({ verified: Boolean(x.verification), verified_at: x.verification?.at, verification_note: x.verification?.note });
+          return { ...x, id: `cur-${i}`, sources: v ? ["safebite"] : ["community"], verification: v };
+        });
         setItems(prev => [...curated, ...prev.filter(r => !r.id.startsWith("cur-"))]);
       })
       .catch(() => {});
@@ -193,28 +223,38 @@ export default function App() {
     setAdding(true);
   }
 
-  const propose = (x: { name: string; address: string; mapsUri?: string; kind?: string; hundred?: boolean }) => openAdd(proposalFrom(x, lang));
+  const propose = (x: { name: string; address: string; kind?: string; gid?: string }) => openAdd(proposalFrom(x, lang));
 
-  async function discover(lat: number, lng: number, known: Restaurant[], radiusM?: number) {
+  /** Descubrimiento en Google. Por defecto UNA petición; con `expand` (botón «buscar más») pide otro lote. */
+  async function discover(lat: number, lng: number, known: Restaurant[], radiusM?: number, expand = false) {
     if (!googleEnabled) return;
     setDiscovering(true);
     setDiscErr(undefined);
     try {
       // Tras mover el mapa por código sus límites aún no se han actualizado: se usa un radio fijo.
-      const r = radiusM ?? mapRef.current?.getRadiusM() ?? 15000;
-      const res = await discoverGoogle(lat, lng, r, lang, known);
+      const r = radiusM ?? lastDisc.current?.r ?? mapRef.current?.getRadiusM() ?? 15000;
+      lastDisc.current = { lat, lng, r, known };
+      const res = await discoverGoogle(lat, lng, r, lang, known, { expand });
+      setMoreGoogle(res.more);
       setCands(res);
       setSignals(prev => ({ ...prev, ...res.matched }));
     } catch (err) {
-      setDiscErr(err instanceof Error ? err.message : String(err));
+      setDiscErr(googleErrorKey(err));
     } finally {
       setDiscovering(false);
     }
   }
 
+  const searchMoreGoogle = () => { const d = lastDisc.current; if (d) void discover(d.lat, d.lng, d.known, d.r, true); };
   const goCity = (c: { lat: number; lng: number }) => { mapRef.current?.setView(c.lat, c.lng, 13); void load(c.lat, c.lng, false, 5000); };
 
   // En el móvil, al elegir un sitio de la lista se pasa al mapa para ver dónde está.
+  useEffect(() => {
+    // el carrusel sigue a la selección (pin o tarjeta)
+    if (!selId) return;
+    const rail = railRef.current, card = rail?.querySelector<HTMLElement>(`[data-rk="${CSS.escape(selId)}"]`);
+    if (rail && card) rail.scrollTo({ left: card.offsetLeft - (rail.clientWidth - card.offsetWidth) / 2, behavior: "smooth" });
+  }, [selId]);
   const pick = (id: string) => { setSelId(id); if (window.matchMedia("(max-width: 799px)").matches) setView("map"); };
 
   // La lista se desplaza sola hasta el sitio elegido (en el mapa o en la lista) para saber cuál es.
@@ -245,7 +285,7 @@ export default function App() {
       setHits({ q: hit.name, list: [hit] });
       setSelId("h" + hit.gid);
     } catch (err) {
-      setDiscErr(err instanceof Error ? err.message : String(err));
+      setDiscErr(googleErrorKey(err));
     }
   }
 
@@ -260,7 +300,7 @@ export default function App() {
       const c = mapRef.current?.getCenter() ?? { lat: 41.3874, lng: 2.1686 };
       showHits(q, await searchByName(q, c.lat, c.lng, lang));
     } catch (err) {
-      setDiscErr(err instanceof Error ? err.message : String(err));
+      setDiscErr(googleErrorKey(err));
     } finally {
       setNameBusy(false);
     }
@@ -289,7 +329,7 @@ export default function App() {
       sessionTok.current = crypto.randomUUID(); // la sesión termina al elegir
       if (hit) showHits(sg.text, [hit]);
     } catch (err) {
-      setDiscErr(err instanceof Error ? err.message : String(err));
+      setDiscErr(googleErrorKey(err));
     } finally {
       setNameBusy(false);
     }
@@ -310,35 +350,40 @@ export default function App() {
     }
   }
 
-  // Places found through reviews count like any other: 100% signals = top level, any gluten mention = middle.
-  const candLevel = (c: Candidate): number => (c.hundred ? 3 : c.mentions > 0 && !c.warn ? 2 : 1);
-  const counts = useMemo(() => {
-    const cf = cands?.found ?? [];
-    return {
-      1: items.length + cf.length,
-      2: items.filter(r => r.level >= 2).length + cf.filter(c => candLevel(c) >= 2).length,
-      3: items.filter(r => r.level >= 3).length + cf.filter(c => candLevel(c) >= 3).length,
-    };
-  }, [items, cands]);
+  // Clasificación (nivel declarado) y fiabilidad son filtros independientes. Los sitios de Google tienen nivel 0.
+  const describeCand = (c: Candidate): Description => { const k = classifyCandidate(c); return { level: k.level, trust: k.trust, sources: ["google"], caution: k.caution }; };
+  const candRow = (c: Candidate) => ({ level: 0 as SafetyLevel, trust: classifyCandidate(c).trust, google: googleState(c) });
+  const rows = useMemo(
+    () => [...items.map(r => ({ level: r.level, trust: trustOf(r), google: googleState(signals[r.id]) })), ...(cands?.found ?? []).map(candRow)],
+    [items, cands, signals],
+  );
+  const filters = useMemo(() => ({ minLevel, trust: trustFilter, google: googleFilter }), [minLevel, trustFilter, googleFilter]);
+  const quick: QuickKey | "" = googleFilter !== "all" ? "" : trustFilter === "verified" && minLevel === 0 ? "verified" : trustFilter === "all" && minLevel === 2 ? "protocol" : trustFilter === "all" && minLevel === 3 ? "gf100" : trustFilter === "all" && minLevel === 0 ? "all" : "";
+  const activeFilterN = (minLevel > 0 ? 1 : 0) + (trustFilter !== "all" ? 1 : 0) + (googleFilter !== "all" ? 1 : 0);
+  const applyQuick = (k: QuickKey) => { setGoogleFilter("all"); setMinLevel(k === "protocol" ? 2 : k === "gf100" ? 3 : 0); setTrustFilter(k === "verified" ? "verified" : "all"); };
+  // Contadores y filas visibles usan SIEMPRE matchesFilters: lo que dice el número es lo que se ve.
+  const levelCounts = useMemo(() => countByLevel(rows, filters), [rows, filters]);
+  const trustCounts = useMemo(() => countByTrust(rows, filters), [rows, filters]);
+  const googleCounts = useMemo(() => countByGoogle(rows, filters), [rows, filters]);
   const shownCands = useMemo(
-    () => (cands?.found ?? []).filter(c => candLevel(c) >= minLevel && !onlyVerified),
-    [cands, minLevel, onlyVerified],
+    () => (cands?.found ?? []).filter(c => matchesFilters(candRow(c), filters)),
+    [cands, filters],
   );
 
   const filtered = useMemo(
     () => items.filter(r =>
-      r.level >= minLevel &&
-      (!onlyVerified || r.verified) &&
+      matchesFilters({ level: r.level, trust: trustOf(r), google: googleState(signals[r.id]) }, filters) &&
       (r.name + r.cuisine + r.city).toLowerCase().includes(query.toLowerCase())),
-    [items, query, minLevel, onlyVerified],
+    [items, query, filters, signals],
   );
   const selected = items.find(r => r.id === selId);
 
   // Fotos de Google para los sitios de la lista (de 3 en 3 y como mucho 40, para controlar el gasto)
   useEffect(() => {
     if (!googleEnabled) return;
-    const todo = filtered.filter(r => !(r.id in photos)).slice(0, 40);
+    const todo = filtered.filter(r => !(r.id in photos)).slice(0, Math.max(0, photoLimit() - photoSpent.current));
     if (!todo.length) return;
+    photoSpent.current += todo.length;
     let dead = false;
     (async () => {
       for (let i = 0; i < todo.length && !dead; i += 3) {
@@ -352,6 +397,8 @@ export default function App() {
 
   async function load(lat: number, lng: number, fly: boolean, radiusM?: number) {
     lastSearch.current = { lat, lng };
+    setOrigin({ lat, lng });
+    photoSpent.current = 0;
     setMoved(false);
     setLoading(true);
     if (window.matchMedia("(max-width: 799px)").matches) setView("map");
@@ -387,7 +434,7 @@ export default function App() {
 
   async function copyList() {
     const rows = filtered.map(r => [
-      r.name, r.address, r.city, t(`level.${r.level}.label` as Key), t(`source.${r.source}` as Key),
+      r.name, r.address, r.city, t(`level.${r.level}.label` as Key), `${trustText(trustOf(r), r.sources, r.verification, lang)} (${sourcesText(r.sources)})`,
       r.sourceUrl ?? "", `${r.lat.toFixed(5)},${r.lng.toFixed(5)}`,
     ].join("\t"));
     const header = t("csv.header").split("|").join("\t");
@@ -438,10 +485,10 @@ export default function App() {
       lng: Number(f.get("lng")),
       cuisine: String(f.get("cuisine")),
       level: Number(f.get("level")) as SafetyLevel,
-      verified: false, // las propuestas nuevas nunca nacen verificadas
+      sources: ["community"], // las propuestas nuevas nunca nacen verificadas
       notes: String(f.get("notes")),
-      source: "user",
       sourceUrl: String(f.get("sourceUrl") || "") || undefined,
+      googlePlaceId: prefill?.googlePlaceId,
     };
     if (cloudEnabled) {
       // Con cuentas activadas: se envía como pendiente y no sale en el mapa hasta que se apruebe.
@@ -450,7 +497,8 @@ export default function App() {
         setAdding(false);
         setStatus({ k: "submit.thanks" });
       } catch (err) {
-        setStatus({ k: "submit.error", v: { detail: err instanceof Error ? err.message : String(err) } });
+        const m = err instanceof Error ? err.message : String(err);
+        setStatus(m === DUPLICATE_PLACE ? { k: "submit.duplicate" } : m === LEVEL0_UNSUPPORTED ? { k: "submit.needsMigration" } : { k: "submit.error", v: { detail: m } });
       }
       return;
     }
@@ -458,6 +506,74 @@ export default function App() {
     setAdding(false);
     setSelId(r.id);
   }
+
+  // ---- Entradas unificadas para tarjetas, feed, carrusel y ficha ----
+  const kmOf = (lat: number, lng: number) => (origin ? fmtKm(distKm(origin, { lat, lng }), lang) : undefined);
+  const lvTxt = (l: SafetyLevel) => t(`level.${l}.label` as Key);
+  const moreCand = (c: Candidate, hit: boolean) => (
+    <div className="card-more">
+      {hit && <GoogleBox r={{ id: "g-" + c.gid, name: c.name, city: "", address: c.address, lat: c.lat, lng: c.lng, cuisine: "", level: 0, sources: ["google"], notes: "" }} />}
+      {!hit && c.reviews.length > 0 && <p className="testimony">{t("g.testimony")}</p>}
+      {!hit && c.reviews.slice(0, 3).map((v, i) => (
+        <blockquote key={i} className={"greview" + (v.caution ? " caution" : "")} style={{ marginInline: 0 }}>
+          {v.caution && <b className="cautiontag"><Icon name="alert" size={12} />{t("g.cautionReview")}</b>}
+          <p><Highlight text={v.text} /></p>
+          <small>
+            {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
+            {v.authorUri ? <a href={v.authorUri} target="_blank" rel="noreferrer">{v.author}</a> : v.author}
+            {v.when && ` · ${v.when}`}
+          </small>
+        </blockquote>
+      ))}
+      <div className="row">
+        <button className="chip" onClick={() => propose(c)}><Icon name="plus" size={14} />{t("g.propose")}</button>
+        {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer">{t("g.open")}</a>}
+      </div>
+      {!hit && <Notice />}
+      {!hit && <p className="src">{t("g.candNote")}</p>}
+    </div>
+  );
+  const hitEntry = (h: SearchHit): Entry => {
+    const pf = proposalFrom(h, lang);
+    const c = { gid: "h" + h.gid, photo: h.photo, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, analyzed: 0, mentions: 0, cautions: 0, shop: false, reviews: [] } as unknown as Candidate;
+    return { id: "h" + h.gid, kind: "h", name: h.name, sub: [pf.address, pf.city].filter(Boolean).join(", "), cls: "cand", level: 0, verified: false, due: false, photo: h.photo, thumbColor: LEVEL_COLOR[0], lat: h.lat, lng: h.lng, km: kmOf(h.lat, h.lng), levelText: lvTxt(0), mapsUri: h.mapsUri, more: moreCand(c, true) };
+  };
+  const candEntry = (c: Candidate): Entry => {
+    const pf = proposalFrom(c, lang), d = describeCand(c);
+    return { id: c.gid, kind: "c", name: c.name, sub: [pf.address, pf.city].filter(Boolean).join(", "), cls: "cand", level: d.level, verified: false, due: false, photo: c.photo, thumbColor: LEVEL_COLOR[0], lat: c.lat, lng: c.lng, km: kmOf(c.lat, c.lng), levelText: lvTxt(d.level), mapsUri: c.mapsUri,
+      more: <><Tags d={d} lang={lang} extra={c.shop && <span className="gsig shop">{t("g.shop")}</span>} /><p className="gcount">{c.analyzed > 0 ? t("g.mentionsOf", { n: c.mentions, m: c.analyzed }) : t("g.returnedOnly")}</p>{c.possibleDuplicateOf && <p className="dupnote"><Icon name="alert" size={12} />{t("g.possibleDup", { name: c.possibleDuplicateOf })}</p>}{moreCand(c, false)}</> };
+  };
+  const localEntry = (r: Restaurant): Entry => {
+    const d = describe(r, signals[r.id]);
+    return { id: r.id, kind: "r", name: r.name, sub: [r.cuisine, r.city].filter(Boolean).join(" · "), cls: "lv" + r.level, level: r.level, verified: trustOf(r) === "verified", due: r.review?.status === "review_due" || r.review?.status === "expired", photo: photos[r.id] ?? undefined, thumbColor: LEVEL_COLOR[r.level], lat: r.lat, lng: r.lng, km: kmOf(r.lat, r.lng), levelText: lvTxt(r.level),
+      more: (
+        <div className="card-more">
+          <Tags d={d} verification={r.verification} lang={lang} extra={signals[r.id] && signals[r.id].analyzed > 0 && <span className="gsig"><GIcon />{t("g.mentionsOf", { n: signals[r.id].mentions, m: signals[r.id].analyzed })}</span>} />
+          {(r.review?.status === "review_due" || r.review?.status === "expired" || r.review?.expiringSoon) && <p style={{ margin: "8px 0 0" }}><ReviewPill r={r} lang={lang} /></p>}
+          {r.notes && <p className="note">{r.notes}</p>}
+          <p className="src">
+            {t("card.source", { s: sourcesText(d.sources) })}
+            {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer">{t("card.proof")}</a></>}
+          </p>
+          <EvidenceView r={r} lang={lang} googleCaution={(signals[r.id]?.cautions ?? 0) > 0} />
+          <Notice />
+          {cloudEnabled && r.id.startsWith("cloud-") && (
+            <p><button className="linkbtn" onClick={() => { if (!user) { setLoginMsg({ k: "report.needLogin" }); setLoginOpen(true); } else setReportFor(r); }}><Icon name="alert" size={13} /> {t("report.button")}</button></p>
+          )}
+          <GoogleBox r={r} />
+        </div>
+      ) };
+  };
+  const keep = (e: Entry) => !favOnly || favs.has(e.id);
+  const hitEntries = (hits?.list ?? []).map(hitEntry).filter(keep);
+  const candEntries = shownCands.map(candEntry).filter(keep);
+  const localEntries = filtered.map(localEntry).filter(keep);
+  const mapEntries = [...localEntries, ...candEntries];
+  const allEntries = [...hitEntries, ...candEntries, ...localEntries];
+  const detailEntry = detailOpen ? allEntries.find(e => e.id === selId) ?? [...hitEntries, ...candEntries, ...filtered.map(localEntry)].find(e => e.id === selId) : undefined;
+  const openDetail = (id: string) => { setSelId(id); setDetailOpen(true); if (window.matchMedia("(min-width: 800px)").matches) setView("map"); };
+  const onRail = (id: string) => { if (id === selId) setDetailOpen(true); else setSelId(id); };
+  const heroNote = items.length === 0 && !(cands && cands.found.length) && !hits;
 
   return (
     <>
@@ -467,180 +583,18 @@ export default function App() {
           <button onClick={() => { const u = new URL(location.href); u.searchParams.set("v", String(Date.now())); location.replace(u.toString()); }}>{t("update.btn")}</button>
         </div>
       )}
-      <header className="topbar">
-        <div className="brand"><Logo size={30} /><span className="wordmark">Safe<b>Bite</b></span><small>{t("app.subtitle")}</small></div>
-        <form className="searchform" onSubmit={searchName}>
-          <label className="searchbox">
-            <Icon name="search" size={18} />
-            <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} onBlur={() => setTimeout(() => setSugg([]), 150)} />
-          </label>
-          {sugg.length > 0 && (
-            <ul className="suggest">
-              {sugg.map(sg => <li key={sg.id}><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSuggestion(sg)}><Icon name="pin" size={16} />{sg.text}</button></li>)}
-            </ul>
-          )}
-        </form>
-        <div className="topright">
-          <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
-            {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
-          </select>
-          {admin && <button className="btn ghost" onClick={() => setAdminOpen(true)}><Icon name="shield" size={16} /><span>Moderar</span>{pendingN > 0 && <span className="badge-n">{pendingN}</span>}</button>}
-          {cloudEnabled && (user
-            ? <button className="btn ghost" title={user.email ?? ""} onClick={() => signOut()}>{t("login.signout")}</button>
-            : <button className="btn ghost" onClick={() => { setLoginMsg(undefined); setLoginOpen(true); }}>{t("signin")}</button>)}
-          <button className="btn add" onClick={() => void openAdd()}><Icon name="plus" size={16} /><span>{t("add")}</span></button>
-        </div>
-      </header>
-      <div className="toolbar">
-        <div className="seg">
-          {([1, 2, 3] as SafetyLevel[]).map(l => (
-            <button key={l} className={minLevel === l ? "on" : ""} onClick={() => setMinLevel(l)}>
-              {t(l === 1 ? "filter.all" : l === 2 ? "filter.protocol" : "filter.gf100")}<b>{counts[l]}</b>
-            </button>
-          ))}
-        </div>
-        <button className={"chip" + (onlyVerified ? " on" : "")} onClick={() => setOnlyVerified(v => !v)}><Icon name="check" size={14} />{t("verified")}</button>
-      </div>
-      <div className="hint">{t("disclaimer")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
-      <main className={"v-" + view}>
-        <section className="list">
-          <div className="list-head">
-            <span className="status">{status.k === "status.start" ? "" : t(status.k, status.v)}</span>
-            <button className="linkbtn" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
+      <main className={"v-" + view + (detailEntry ? " has-detail" : "")}>
+        <header className="topnav">
+          <div className="seg2" role="group" aria-label={t("view.map")}>
+            <button aria-pressed={view === "list"} onClick={() => { setView("list"); setDetailOpen(false); }}><span className="m-only">{t("view.list")}</span><span className="d-only">{t("nav.explore")}</span></button>
+            <button aria-pressed={view === "map"} onClick={() => setView("map")}>{t("view.map")}</button>
           </div>
-          {nameBusy && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.searching")}</p>}
-          {hits && (
-            <>
-              <h3 className="section-title"><GIcon /> {t("g.searchTitle", { q: hits.q })}</h3>
-              {hits.list.length === 0 && <p className="muted" style={{ padding: "4px 16px" }}>{t("g.noHits")}</p>}
-              {hits.list.map(h => {
-                const sel = selId === "h" + h.gid;
-                const pf = proposalFrom(h, lang);
-                return (
-                  <div key={h.gid} data-key={"h" + h.gid} className={"card" + (sel ? " sel" : "")} onClick={() => pick("h" + h.gid)}>
-                    <div className="card-main">
-                      <div className="card-body">
-                        <h3>{h.name}</h3>
-                        <div className="meta"><Rating r={h.rating} n={h.ratingCount} />{[pf.address, pf.city].filter(Boolean).join(", ")}</div>
-                      </div>
-                      <Thumb photo={h.photo} name={h.name} />
-                    </div>
-                    {sel && (
-                      <div className="card-more">
-                        <GoogleBox r={{ id: "g-" + h.gid, name: h.name, city: "", address: h.address, lat: h.lat, lng: h.lng, cuisine: "", level: 1, verified: false, notes: "", source: "user" }} />
-                        <div className="row">
-                          <button className="chip" onClick={e => { e.stopPropagation(); propose(h); }}><Icon name="plus" size={14} />{t("g.propose")}</button>
-                          {h.mapsUri && <a href={h.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          )}
-          {discovering && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.discovering")}</p>}
-          {discErr && <p className="muted" style={{ padding: "8px 16px" }}>{t("g.error", { detail: discErr })}</p>}
-          {shownCands.length > 0 && (
-            <>
-              <h3 className="section-title"><GIcon /> {t("g.candTitle")} · {shownCands.length}</h3>
-              {shownCands.map(c => {
-                const sel = selId === c.gid;
-                const pf = proposalFrom(c, lang);
-                return (
-                  <div key={c.gid} data-key={c.gid} className={"card" + (sel ? " sel" : "")} onClick={() => pick(c.gid)}>
-                    <div className="card-main">
-                      <div className="card-body">
-                        <h3>{c.name}</h3>
-                        <div className="meta"><Rating r={c.rating} n={c.ratingCount} />{[pf.address, pf.city].filter(Boolean).join(", ")}</div>
-                        <div className="pills">
-                          {c.hundred && <span className="gsig"><Icon name="check" size={12} />{t("g.hundred")}</span>}
-                          {c.warn && <span className="gsig warn"><Icon name="alert" size={12} />{t("g.warn")}</span>}
-                          {c.shop && <span className="gsig shop">{t("g.shop")}</span>}
-                        </div>
-                        {!sel && c.reviews[0] && <p className="snip"><Highlight text={c.reviews[0].text} /></p>}
-                      </div>
-                      <Thumb photo={c.photo} name={c.name} color={c.hundred ? "#5b9bf0" : "#ffa24c"} />
-                    </div>
-                    {sel && (
-                      <div className="card-more">
-                        {c.mentions > 0 && <p className="gcount">{t("g.mentions", { n: c.mentions, m: c.reviews.length > c.mentions ? c.reviews.length : 5 })}</p>}
-                        {c.reviews.slice(0, 3).map((v, i) => (
-                          <blockquote key={i} className="greview" style={{ marginInline: 0 }}>
-                            <p><Highlight text={v.text} /></p>
-                            <small>
-                              {v.rating != null && "★".repeat(Math.round(v.rating)) + " · "}
-                              {v.authorUri ? <a href={v.authorUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{v.author}</a> : v.author}
-                              {v.when && ` · ${v.when}`}
-                            </small>
-                          </blockquote>
-                        ))}
-                        <div className="row">
-                          <button className="chip" onClick={e => { e.stopPropagation(); propose(c); }}><Icon name="plus" size={14} />{t("g.propose")}</button>
-                          {c.mapsUri && <a href={c.mapsUri} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("g.open")}</a>}
-                        </div>
-                        <p className="src">{t("g.candNote")}</p>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          )}
-          {filtered.length === 0 && items.length > 0 && <p className="muted" style={{ padding: "12px 16px" }}>{t("list.noResults")}</p>}
-          {items.length === 0 && !(cands && cands.found.length) && !hits && (
-            <div className="hero">
-              <h2>{t("hero.title")}</h2>
-              <p className="hero-text">{t("hero.text")}</p>
-              <div className="hero-cta">
-                <button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button>
-                <span className="hand" aria-hidden="true">
-                  <svg width="34" height="22" viewBox="0 0 34 22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M32 12C24 3 12 4 4 10M4 10l7-6M4 10l8 4" /></svg>
-                  {t("hero.note")}
-                </span>
-              </div>
-              <p className="hero-try">{t("hero.try")}</p>
-              <div className="city-row">
-                {CITIES.map(c => <button key={c.name.en} className="city" disabled={loading} onClick={() => goCity(c)}>{c.name[lang]}</button>)}
-              </div>
-              <p className="honest">{t("hero.honest")}</p>
-            </div>
-          )}
-          {filtered.length > 0 && <h3 className="section-title">SafeBite · {filtered.length}</h3>}
-          {filtered.map(r => {
-            const sel = r.id === selId;
-            return (
-              <div key={r.id} data-key={r.id} className={"card" + (sel ? " sel" : "")} onClick={() => pick(r.id)}>
-                <div className="card-main">
-                  <div className="card-body">
-                    <h3>{r.name}{r.verified && <span className="verified" title={t("verified")}><Icon name="shield" size={15} /></span>}</h3>
-                    <div className="meta">{[r.cuisine, r.city].filter(Boolean).join(" · ")}</div>
-                    <div className="pills">
-                      <Badge level={r.level} />
-                      {signals[r.id] && <span className="gsig"><Icon name="check" size={12} />{signals[r.id].hundred ? t("g.hundred") + " · " : ""}{t("g.confirmed", { n: signals[r.id].mentions })}</span>}
-                    </div>
-                  </div>
-                  <Thumb photo={photos[r.id] ?? undefined} name={r.name} color={LEVEL_COLOR[r.level]} />
-                </div>
-                {sel && (
-                  <div className="card-more">
-                    {r.notes && <p className="note">{r.notes}</p>}
-                    <p className="src">
-                      {t("card.source", { s: t(`source.${r.source}` as Key) })}
-                      {r.sourceUrl && <> · <a href={r.sourceUrl} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>{t("card.proof")}</a></>}
-                    </p>
-                    <GoogleBox r={r} />
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          <div className="build">v{__BUILD__}</div>
-        </section>
+          <button className="fbtn top" aria-haspopup="dialog" aria-label={t("filters.title")} onClick={() => setFiltersOpen(true)}><Icon name="sliders" size={20} />{activeFilterN > 0 && <b>{activeFilterN}</b>}</button>
+        </header>
         <section className="map">
           {useGoogleMap ? (
             <>
-              <GMap items={filtered} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, rating: h.rating, ratingCount: h.ratingCount, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, mentions: 0, hundred: false, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} onPoi={poiClick} ctl={mapRef} onFail={() => setGmFailed(true)} />
+              <GMap items={filtered} origin={origin} cands={[...shownCands, ...(hits?.list ?? []).map(h => ({ gid: "h" + h.gid, photo: h.photo, name: h.name, address: h.address, lat: h.lat, lng: h.lng, mapsUri: h.mapsUri, analyzed: 0, mentions: 0, cautions: 0, shop: false, reviews: [] }))]} selId={selId} onSelect={pick} onPropose={propose} onPoi={poiClick} ctl={mapRef} onFail={() => setGmFailed(true)} />
               <div className="osm-credit">{t("map.osm")}</div>
             </>
           ) : (
@@ -649,21 +603,177 @@ export default function App() {
               <GrabMap mapRef={mapRef} />
               <FlyTo r={selected} />
               {filtered.map(r => (
-                <CircleMarker key={r.id} center={[r.lat, r.lng]} radius={r.id === selId ? 12 : 9}
-                  pathOptions={{ color: "#fff", weight: 2, fillColor: LEVEL_COLOR[r.level], fillOpacity: 1 }}
-                  eventHandlers={{ click: () => setSelId(r.id) }}>
-                  <Popup><b>{r.name}</b><br />{t(`level.${r.level}.desc` as Key)}<br />{r.address || t("noAddress")}<br /><small>{t(`source.${r.source}` as Key)}</small></Popup>
-                </CircleMarker>
+                <Marker key={r.id} position={[r.lat, r.lng]} icon={pillIcon(origin ? fmtKm(distKm(origin, r), lang) : "", r.level, trustOf(r) === "verified", r.id === selId)} eventHandlers={{ click: () => setSelId(r.id) }} />
               ))}
             </MapContainer>
           )}
           <div className="map-top"><button className={"float-btn" + (moved ? " alert" : "")} disabled={loading} onClick={searchHere}><Icon name="search" size={16} />{t("searchHere")}</button></div>
+          <div className="rail" ref={railRef} role="group" aria-label={t("view.list")}>
+            {mapEntries.map(e => <RailCard key={e.id} e={e} sel={e.id === selId} fav={favs.has(e.id)} onPick={() => onRail(e.id)} onFav={() => toggleFav(e.id)} />)}
+          </div>
           <button className="locate" aria-label={t("nearMe")} title={t("nearMe")} disabled={loading} onClick={nearMe}><Icon name="locate" size={20} /></button>
         </section>
+        <aside className="panel">
+          <div className="gh-head">
+            <div className="brand"><Logo size={30} /><span className="wordmark">Glu<b>Here</b></span></div>
+            <form className="searchform" onSubmit={searchName}>
+              <label className="searchbox">
+                <Icon name="search" size={18} />
+                <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} onBlur={() => setTimeout(() => setSugg([]), 150)} />
+              </label>
+              {sugg.length > 0 && (
+                <ul className="suggest">
+                  {sugg.map(sg => <li key={sg.id}><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSuggestion(sg)}><Icon name="pin" size={16} />{sg.text}</button></li>)}
+                </ul>
+              )}
+            </form>
+          </div>
+          <div className="chips" role="group" aria-label={t("filters.title")}>
+              {QUICK.map(q => <button key={q.k} aria-pressed={quick === q.k} onClick={() => applyQuick(q.k)}>{q.k === "verified" && <Icon name="shield" size={15} />}{t(q.label)}</button>)}
+            </div>
+          <div className="list" data-keepscroll>
+            <div className="msgs">
+              <p className="hint"><Icon name="alert" size={13} />{t("notice.confirm")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></p>
+              <div className="list-head">
+                <span className="status">{status.k === "status.start" ? "" : t(status.k, status.v)}</span>
+                <button className="linkbtn" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
+              </div>
+              {nameBusy && <p className="muted" style={{ padding: "8px 20px" }}>{t("g.searching")}</p>}
+              {discovering && <p className="muted" style={{ padding: "8px 20px" }}>{t("g.discovering")}</p>}
+              {discErr && <p className="muted" role="status" style={{ padding: "8px 20px" }}>{t(discErr)}</p>}
+              {favOnly && allEntries.length === 0 && <div className="empty"><h2>{t("favs.empty")}</h2><p>{t("favs.hint")}</p></div>}
+              {!favOnly && filtered.length === 0 && items.length > 0 && <p className="muted" style={{ padding: "12px 20px" }}>{t("list.noResults")}</p>}
+              {googleEnabled && moreGoogle && !discovering && <p style={{ padding: "8px 20px" }}><button className="chip" onClick={searchMoreGoogle}><GIcon /> {t("g.more")}</button></p>}
+            </div>
+            {heroNote && (
+              <div className="hero">
+                <h2>{t("hero.title")}</h2>
+                <p className="hero-text">{t("hero.text")}</p>
+                <div className="hero-cta"><button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button></div>
+                <p className="hero-try">{t("hero.try")}</p>
+                <div className="city-row">{CITIES.map(c => <button key={c.name.en} className="city" disabled={loading} onClick={() => goCity(c)}>{c.name[lang]}</button>)}</div>
+                <p className="honest">{t("hero.honest")}</p>
+              </div>
+            )}
+            {hitEntries.length > 0 && <h3 className="section-title"><GIcon /> {t("g.searchTitle", { q: hits?.q ?? "" })}</h3>}
+            {hits && hits.list.length === 0 && <p className="muted" style={{ padding: "4px 20px" }}>{t("g.noHits")}</p>}
+            {hitEntries.map(e => <PlaceCard key={e.id} e={e} sel={e.id === selId} fav={favs.has(e.id)} onOpen={() => openDetail(e.id)} onFav={() => toggleFav(e.id)} />)}
+            {candEntries.length > 0 && <h3 className="section-title"><GIcon /> {t("g.candTitle")} · {candEntries.length}</h3>}
+            {candEntries.map(e => <PlaceCard key={e.id} e={e} sel={e.id === selId} fav={favs.has(e.id)} onOpen={() => openDetail(e.id)} onFav={() => toggleFav(e.id)} />)}
+            {localEntries.length > 0 && <h3 className="section-title">GluHere · {localEntries.length}</h3>}
+            {localEntries.map(e => <PlaceCard key={e.id} e={e} sel={e.id === selId} fav={favs.has(e.id)} onOpen={() => openDetail(e.id)} onFav={() => toggleFav(e.id)} />)}
+            <div className="build">v{__BUILD__}</div>
+          </div>
+        </aside>
+        <div className={"explore" + (allEntries.length ? "" : " empty")} data-keepscroll>
+          <section className="cover">
+            <div className="cover-in">
+              <div className="brand"><Logo size={30} /><span className="wordmark">Glu<b>Here</b></span></div>
+              <h1>{t("hero.title")}</h1>
+              <p className="cover-sub">{t("hero.text")}</p>
+              <form className="searchform" onSubmit={searchName}>
+              <label className="searchbox">
+                <Icon name="search" size={18} />
+                <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} onBlur={() => setTimeout(() => setSugg([]), 150)} />
+              </label>
+              {sugg.length > 0 && (
+                <ul className="suggest">
+                  {sugg.map(sg => <li key={sg.id}><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSuggestion(sg)}><Icon name="pin" size={16} />{sg.text}</button></li>)}
+                </ul>
+              )}
+            </form>
+              <div className="chips" role="group" aria-label={t("filters.title")}>
+              {QUICK.map(q => <button key={q.k} aria-pressed={quick === q.k} onClick={() => applyQuick(q.k)}>{q.k === "verified" && <Icon name="shield" size={15} />}{t(q.label)}</button>)}
+            </div>
+              {heroNote && (
+                <div className="cover-start">
+                  <button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button>
+                  <div className="city-row">{CITIES.map(c => <button key={c.name.en} className="city" disabled={loading} onClick={() => goCity(c)}>{c.name[lang]}</button>)}</div>
+                </div>
+              )}
+              <div className="msgs">
+              <p className="hint"><Icon name="alert" size={13} />{t("notice.confirm")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></p>
+              <div className="list-head">
+                <span className="status">{status.k === "status.start" ? "" : t(status.k, status.v)}</span>
+                <button className="linkbtn" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
+              </div>
+              {nameBusy && <p className="muted" style={{ padding: "8px 20px" }}>{t("g.searching")}</p>}
+              {discovering && <p className="muted" style={{ padding: "8px 20px" }}>{t("g.discovering")}</p>}
+              {discErr && <p className="muted" role="status" style={{ padding: "8px 20px" }}>{t(discErr)}</p>}
+              {favOnly && allEntries.length === 0 && <div className="empty"><h2>{t("favs.empty")}</h2><p>{t("favs.hint")}</p></div>}
+              {!favOnly && filtered.length === 0 && items.length > 0 && <p className="muted" style={{ padding: "12px 20px" }}>{t("list.noResults")}</p>}
+              {googleEnabled && moreGoogle && !discovering && <p style={{ padding: "8px 20px" }}><button className="chip" onClick={searchMoreGoogle}><GIcon /> {t("g.more")}</button></p>}
+            </div>
+            </div>
+            <div className="cover-art" aria-hidden="true">{(() => { const f = allEntries[0]; return f && f.photo ? <div className="cover-arch"><Thumb photo={f.photo} name={f.name} width={900} cls="big" /></div> : <div className="cover-arch seal-block"><Logo size={120} /></div>; })()}</div>
+          </section>
+          <div className="feed">
+            {allEntries.map((e, i) => <Slide key={e.id} e={e} i={i} fav={favs.has(e.id)} onOpen={() => openDetail(e.id)} onFav={() => toggleFav(e.id)} />)}
+          </div>
+        </div>
+        {detailEntry && <Detail e={detailEntry} fav={favs.has(detailEntry.id)} onBack={() => setDetailOpen(false)} onFav={() => toggleFav(detailEntry.id)} />}
       </main>
-      <button className="btn view-toggle" onClick={() => setView(v => (v === "map" ? "list" : "map"))}>
-        <Icon name={view === "map" ? "list" : "map"} size={16} />{view === "map" ? `${t("view.list")} · ${filtered.length + shownCands.length}` : t("view.map")}
-      </button>
+      <nav className={"dock" + (detailEntry ? " hide-m" : "")} aria-label={t("app.subtitle")}>
+        <button aria-current={!favOnly ? "page" : undefined} onClick={() => { setFavOnly(false); setDetailOpen(false); }}><Icon name="locate" size={22} /><span>{t("nav.explore")}</span></button>
+        <button aria-current={favOnly ? "page" : undefined} onClick={() => { setFavOnly(true); setDetailOpen(false); setView("list"); }}><Icon name="heart" size={22} /><span>{t("nav.favs")}{favs.size > 0 ? ` · ${favs.size}` : ""}</span></button>
+        <button onClick={() => void openAdd()}><Icon name="plus" size={22} /><span>{t("add")}</span></button>
+        <button onClick={() => setProfileOpen(true)}><Icon name="user" size={22} /><span>{t("profile")}</span></button>
+      </nav>
+
+
+
+      {filtersOpen && (
+        <dialog className="sheet" ref={openModal} onClose={() => setFiltersOpen(false)}>
+          <div className="sheet-head"><h3>{t("filters.title")}</h3><button className="icb" aria-label={t("close")} onClick={() => setFiltersOpen(false)}><Icon name="close" size={22} /></button></div>
+<div className="seggroups">
+        <div className="seg" role="group" aria-label={t("filter.levelLabel")}>
+          {([0, 1, 2, 3] as SafetyLevel[]).map(l => (
+            <button key={l} className={minLevel === l ? "on" : ""} onClick={() => setMinLevel(l)}>
+              {t(l === 0 ? "filter.all" : l === 1 ? "filter.options" : l === 2 ? "filter.protocol" : "filter.gf100")}<b>{levelCounts[l]}</b>
+            </button>
+          ))}
+        </div>
+        {googleEnabled && (
+          <div className="seg googleseg" role="group" aria-label={t("filter.googleLabel")}>
+            {(["all", "mentions", "none"] as GoogleFilter[]).map(k => (
+              <button key={k} className={googleFilter === k ? "on" : ""} onClick={() => setGoogleFilter(k)}>
+                {t(`googlef.${k}` as Key)}<b>{googleCounts[k]}</b>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="seg trustseg" role="group" aria-label={t("filter.trustLabel")}>
+          {TRUST_FILTERS.map(k => (
+            <button key={k} className={trustFilter === k ? "on" : ""} onClick={() => setTrustFilter(k)}>
+              {t(`trustf.${k}` as Key)}<b>{trustCounts[k]}</b>
+            </button>
+          ))}
+        </div>
+      </div>
+          <div className="sheet-foot">
+            <button className="secondary" onClick={() => { setMinLevel(0); setTrustFilter("all"); setGoogleFilter("all"); }}>{t("filters.clear")}</button>
+            <button className="primary" onClick={() => setFiltersOpen(false)}>{t("filters.show", { n: filtered.length + shownCands.length })}</button>
+          </div>
+        </dialog>
+      )}
+
+      {profileOpen && (
+        <dialog className="sheet" ref={openModal} onClose={() => setProfileOpen(false)}>
+          <div className="sheet-head"><h3>{t("profile")}</h3><button className="icb" aria-label={t("close")} onClick={() => setProfileOpen(false)}><Icon name="close" size={22} /></button></div>
+          <label className="lbl">{t("lang.label")}
+            <select className="lang" value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
+              {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+          </label>
+          <div className="profile-actions">
+            {admin && <button className="secondary" onClick={() => { setProfileOpen(false); setAdminOpen(true); }}><Icon name="shield" size={16} /> Moderar{pendingN > 0 && <span className="badge-n">{pendingN}</span>}</button>}
+            {cloudEnabled && (user
+              ? <button className="secondary" title={user.email ?? ""} onClick={() => { signOut(); setProfileOpen(false); }}>{t("login.signout")}</button>
+              : <button className="primary" onClick={() => { setProfileOpen(false); setLoginMsg(undefined); setLoginOpen(true); }}>{t("signin")}</button>)}
+          </div>
+          <p className="muted"><a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a> · v{__BUILD__}</p>
+        </dialog>
+      )}
 
       {adminOpen && admin && <Admin onClose={() => setAdminOpen(false)} onChanged={() => { void reloadCloud(); void refreshAdmin(); }} />}
 
@@ -676,6 +786,8 @@ export default function App() {
           </form>
         </dialog>
       )}
+
+      {reportFor && <ReportDialog r={reportFor} dialogRef={openModal} onClose={() => setReportFor(null)} />}
 
       {loginOpen && !user && (
         <dialog ref={openModal} onClose={() => setLoginOpen(false)}>
@@ -713,9 +825,10 @@ export default function App() {
               <input name="lat" type="number" step="any" placeholder={t("form.lat")} required defaultValue={(prefill?.lat ?? mapRef.current?.getCenter().lat)?.toFixed(5) ?? "41.3874"} />
               <input name="lng" type="number" step="any" placeholder={t("form.lng")} required defaultValue={(prefill?.lng ?? mapRef.current?.getCenter().lng)?.toFixed(5) ?? "2.1686"} />
             </div>
-            <select name="level" defaultValue={String(prefill?.level ?? 1)}>
-              {([1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{t(`level.${l}.label` as Key)}</option>)}
+            <select name="level" defaultValue={String(prefill?.level ?? 0)}>
+              {([0, 1, 2, 3] as SafetyLevel[]).map(l => <option key={l} value={l}>{t(`level.${l}.label` as Key)}</option>)}
             </select>
+            <p className="muted form-hint">{t("form.levelHint")}</p>
             <input name="sourceUrl" type="url" placeholder={t("form.proof")} defaultValue={prefill?.sourceUrl} />
             <textarea name="notes" placeholder={t("form.notes")} rows={3} />
             <div className="row">

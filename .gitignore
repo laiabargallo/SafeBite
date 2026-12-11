@@ -25,3 +25,9 @@ dist-ssr
 
 # datos descargados en el despliegue
 public/data/
+
+# Variables de entorno locales (pueden contener claves)
+.env
+.env.*
+!.env.example
+prototypes/**/config.local.js

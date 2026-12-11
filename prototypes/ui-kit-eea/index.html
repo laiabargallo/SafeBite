@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SafeBite · Prototipo Places UI Kit (EEA)</title>
+<link rel="stylesheet" href="proto.css?v=20261210d" />
+</head>
+<body>
+<header class="top">
+  <span class="wordmark">SafeBite</span><span class="hand">prototipo UI Kit</span>
+  <span id="modeBadge" class="badge off">sin cargar</span>
+  <span class="grow"></span>
+  <span class="budget" id="budgetBox" title="Unidades de riesgo gastadas / tope. Cada instanciación o cambio de petición cuenta 1.">presupuesto 0/0</span>
+</header>
+<div class="notice">Página de PRUEBAS independiente. No forma parte de la aplicación SafeBite. Los datos «SafeBite» que se ven aquí son <b>DATOS DE PRUEBA</b>, no verificaciones reales. El recuento de reseñas <b>no es una garantía de seguridad</b> para celíacos.</div>
+
+<main class="layout">
+  <aside class="panel left" id="left">
+    <section id="setup" class="box">
+      <h2>1 · Clave y autorización</h2>
+      <p class="small">La clave solo vive en esta pestaña (no se guarda ni se envía a ningún sitio salvo a Google al cargar el mapa). Usa una <b>clave de pruebas restringida</b> (ver README). Con la Maps Demo Key no hay reseñas ni fotos de usuarios.</p>
+      <label>Clave de API (restringida por referente)
+        <input id="key" type="password" autocomplete="off" spellcheck="false" placeholder="pégala aquí; no se guarda" />
+      </label>
+      <label class="row">Tope de presupuesto del experimento
+        <input id="budgetMax" type="number" min="1" max="500" value="40" />
+      </label>
+      <label class="check"><input type="checkbox" id="authorize" /> Autorizo que esta página haga peticiones reales a Google con mi clave, dentro del tope indicado.</label>
+      <div class="row"><button id="btnLoad" class="primary" disabled>Cargar Google Maps</button><a id="mockLink" href="?mock=1" class="small">modo simulado (sin Google)</a></div>
+      <p id="status" class="small" role="status"></p>
+    </section>
+
+    <section class="box">
+      <h2>2 · Ciudad y ubicación</h2>
+      <div class="chips" id="cities"></div>
+      <div id="acBox" class="small">Buscador de ubicaciones (Autocomplete del UI Kit; se factura por sesión):
+        <div id="acHost"></div><label class="check"><input type="checkbox" id="acOn" /> activar buscador (solo si lo necesitas)</label>
+      </div>
+    </section>
+
+    <section class="box">
+      <h2>3 · Búsqueda de restaurantes</h2>
+      <label>Modo de consulta
+        <select id="mode">
+          <option value="generic">A · «restaurantes» + filtro de reseñas (descubre locales que no se anuncian sin gluten)</option>
+          <option value="termq">B · «restaurantes &lt;término&gt;» en la consulta de texto</option>
+        </select>
+      </label>
+      <label>Término (filtro de reseñas / consulta)
+        <select id="term"></select>
+      </label>
+      <label class="row">Resultados
+        <select id="count"><option>5</option><option>10</option><option>20</option></select>
+      </label>
+      <label class="check"><input type="checkbox" id="viewport" checked /> limitar a la zona visible del mapa</label>
+      <div class="row"><button id="btnSearch" disabled>Buscar en esta zona</button><button id="btnList" disabled>Lista SafeBite (prueba)</button></div>
+    </section>
+
+    <section class="box">
+      <h2>4 · Pruebas guiadas</h2>
+      <p class="small">Cada una muestra antes su coste previsto en «unidades de riesgo» y pide confirmación.</p>
+      <div class="col">
+        <button id="btnFull" class="primary" disabled>▶ Prueba completa (una sola confirmación, informe final)</button>
+        <button id="btnEnv" disabled>Comprobar entorno (sin peticiones, gratis)</button>
+        <button id="btnDoc" disabled>Prueba mínima de la documentación (1–2 eventos)</button>
+        <button id="btnScan" disabled>Escaneo automático: recuento por local (sin abrir fichas)</button>
+        <button id="btnBattery" disabled>Batería de acciones (facturación)</button>
+        <button id="btnTerms" disabled>Experimento de términos (searchReviewsCount)</button>
+        <button id="btnCompare" disabled>Comparar consultas A/B</button>
+      </div>
+      <label class="row">Locales en el escaneo <select id="scanN"><option>5</option><option selected>10</option><option>20</option></select></label>
+      <p class="small">Términos para el experimento y la comparación (idioma entre paréntesis):</p>
+      <div id="termChecks" class="termchecks"></div>
+      <label class="check"><input type="checkbox" id="extraTerms" /> añadir extras ca/en («contaminació creuada», «cross contamination»)</label>
+      <label class="row">Locales en el experimento <select id="expPlaces"><option>3</option><option selected>5</option></select></label>
+      <label class="check"><input type="checkbox" id="expCombos" /> incluir combinaciones (sintaxis no documentada)</label>
+    </section>
+
+    <section class="box">
+      <h2>5 · Datos de prueba SafeBite</h2>
+      <div class="row"><button id="btnSeed" disabled>Sembrar con los primeros resultados</button><button id="btnClear">Borrar</button></div>
+      <p class="small" id="seedInfo">Sin datos de prueba.</p>
+    </section>
+
+    <section class="box">
+      <h2>6 · Aspecto</h2>
+      <label class="check"><input type="checkbox" id="theme" checked /> tema SafeBite (variables CSS oficiales)</label>
+      <label class="row">Radio de tarjeta <input type="range" id="radius" min="0" max="28" value="16" /></label>
+      <label class="row">Fuente <select id="font"><option value="inter">Inter</option><option value="bricolage">Bricolage</option><option value="system">Sistema</option></select></label>
+    </section>
+  </aside>
+
+  <section class="mapwrap">
+    <gmp-map id="map" center="41.1189,1.2445" zoom="14" map-id="DEMO_MAP_ID"></gmp-map>
+    <div id="mapHint" class="maphint">El mapa aparece al pulsar «Cargar Google Maps».</div>
+  </section>
+
+  <aside class="panel right" id="right">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="results" class="on">Resultados</button>
+      <button role="tab" data-tab="list">Lista SafeBite</button>
+      <button role="tab" data-tab="details">Ficha</button>
+      <button role="tab" data-tab="diag">Diagnóstico</button>
+      <button role="tab" data-tab="scan">Escaneo</button>
+      <button role="tab" data-tab="terms">Términos</button>
+    </nav>
+    <div class="tabbody" id="tab-results"><div id="resultsHost" class="host"></div><p class="small" id="resultsInfo"></p></div>
+    <div class="tabbody hidden" id="tab-list"><div id="listHost" class="host"></div></div>
+    <div class="tabbody hidden" id="tab-details"><div id="sbCard"></div><div id="detailsHost" class="host"></div></div>
+    <div class="tabbody hidden" id="tab-diag"><div id="diagHost"></div>
+      <div class="box" id="reconBox"><h2>Conciliación con Cloud Billing</h2>
+        <p class="small">24–48 h después de la prueba: Billing → Reports → agrupar por SKU → «Places UI Kit (Advanced)» → eventos. Escríbelos aquí para compararlos con lo que ha contado la página.</p>
+        <label class="row">Eventos en Cloud Billing <input id="billed" type="number" min="0" /></label><div id="reconOut" class="small"></div></div></div>
+    <div class="tabbody hidden" id="tab-scan"><div id="fullBox"></div><div id="scanHost"></div><div id="scanLab" class="lab"></div><div id="scanList" class="host"></div></div>
+    <div class="tabbody hidden" id="tab-terms"><div id="termsHost"></div><div id="labHost" class="lab"></div></div>
+  </aside>
+</main>
+
+<script type="module" src="proto.js?v=20261210d"></script>
+</body>
+</html>

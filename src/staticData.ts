@@ -48,9 +48,8 @@ function toRestaurant(r: Row): Restaurant {
     lng: r[2],
     cuisine: r[5],
     level: r[4] as SafetyLevel,
-    verified: false,
+    sources: ["osm"],
     notes: r[8],
-    source: "osm",
     sourceUrl: `https://www.openstreetmap.org/${TYPES[ref[0]]}/${ref.slice(1)}`,
   };
 }

@@ -1,0 +1,4 @@
+# Solo documentación: copia lo necesario a supabase/config.toml si usas la CLI de Supabase en local.
+# La función valida su propio acceso (origen permitido + límites), por eso no exige el JWT legado.
+[functions.google-places]
+verify_jwt = false

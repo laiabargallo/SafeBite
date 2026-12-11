@@ -34,8 +34,9 @@ out center tags 300;`;
 
 const FOOD_AMENITIES = new Set(["restaurant", "cafe", "fast_food", "bar", "pub", "ice_cream", "biergarten", "food_court"]);
 
-// diet:gluten_free=only -> 100% sin gluten (3). =yes -> tiene opciones (1).
-// OSM no distingue "protocolo" (2): eso lo aportará la verificación de la comunidad.
+// diet:gluten_free=only -> 100% sin gluten DECLARADO en OpenStreetMap (3). =yes -> opciones declaradas (1).
+// Es una etiqueta de una base de datos colaborativa: nunca cuenta como verificación de SafeBite.
+// OSM no distingue "protocolo" (2).
 export function parseElements(elements: OsmElement[]): Restaurant[] {
   const out: Restaurant[] = [];
   for (const el of elements) {
@@ -54,9 +55,8 @@ export function parseElements(elements: OsmElement[]): Restaurant[] {
       lng,
       cuisine: (t.cuisine ?? t.amenity ?? "").replace(/[_;]/g, " "),
       level,
-      verified: false,
+      sources: ["osm"],
       notes: t["diet:gluten_free:note"] ?? t.description ?? "",
-      source: "osm",
       sourceUrl: `https://www.openstreetmap.org/${el.type}/${el.id}`,
     });
   }
