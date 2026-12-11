@@ -29,13 +29,11 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof P; siz
   );
 }
 
-/** Marca GluHere: disco con un mordisco y una marca de verificación (lugar comprobado). Hereda el color del texto. */
+/** Marca GluHere: la «g» en un sello verde con la insignia de verificado. Lleva sus propios colores. */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="logo">
-      <defs><mask id="gh-bite"><rect width="32" height="32" fill="#fff" /><circle cx="26" cy="6" r="6.5" fill="#000" /></mask></defs>
-      <circle cx="16" cy="16" r="15" fill="currentColor" mask="url(#gh-bite)" />
-      <path d="m9.5 17 4.5 4.5 8.5-9.5" fill="none" stroke="var(--paper)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className="logo">
+      <rect x="2" y="2" width="60" height="60" rx="18" fill="#1D4A38"/><path transform="translate(11.00 43) scale(0.056 -0.056)" fill="#fff" d="M275 -185Q187 -185 130.5 -171.5Q74 -158 48.0 -131.5Q22 -105 22 -67Q22 -21 58.5 8.0Q95 37 166 41V62Q111 62 81.5 73.0Q52 84 52 114Q52 142 81.0 165.0Q110 188 177 201V222Q116 227 80.0 262.5Q44 298 44 356Q44 405 72.0 445.5Q100 486 156.0 510.5Q212 535 296 535H570V414L403 436V412Q468 403 496.0 382.0Q524 361 524 323Q524 283 496.5 252.0Q469 221 419.0 203.5Q369 186 300 186Q288 186 273.5 187.0Q259 188 220 192Q204 178 195.0 168.5Q186 159 186 151Q186 145 191.0 141.0Q196 137 205.5 135.5Q215 134 226 134H387Q407 134 439.5 131.5Q472 129 504.5 116.0Q537 103 559.5 74.0Q582 45 582 -9Q582 -68 549.0 -107.5Q516 -147 448.0 -166.0Q380 -185 275 -185ZM296 -57Q354 -57 386.0 -51.0Q418 -45 430.5 -32.0Q443 -19 443 0Q443 18 436.0 28.5Q429 39 418.0 43.0Q407 47 395.5 48.0Q384 49 376 49H247Q210 49 192.5 31.5Q175 14 175 -9Q175 -28 187.0 -38.5Q199 -49 225.5 -53.0Q252 -57 296 -57ZM289 266Q332 266 353.5 289.0Q375 312 375 347Q375 385 353.0 409.5Q331 434 290 434Q249 434 226.0 409.5Q203 385 203 347Q203 324 213.0 305.5Q223 287 242.0 276.5Q261 266 289 266Z"/><circle cx="47" cy="18" r="10.5" fill="#8CC9A3"/><path d="M41.800 18l3.800 3.800L52.800 14" fill="none" stroke="#1D4A38" strokeWidth="3.360" strokeLinecap="round" strokeLinejoin="round"/>
     </svg>
   );
 }

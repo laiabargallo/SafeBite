@@ -705,7 +705,7 @@ export default function App() {
               {googleEnabled && moreGoogle && !discovering && <p style={{ padding: "8px 20px" }}><button className="chip" onClick={searchMoreGoogle}><GIcon /> {t("g.more")}</button></p>}
             </div>
             </div>
-            <div className="cover-art" aria-hidden="true">{(() => { const f = allEntries[0]; return f && f.photo ? <div className="cover-arch"><Thumb photo={f.photo} name={f.name} width={900} cls="big" /></div> : <div className="cover-arch seal-block"><Logo size={120} /></div>; })()}</div>
+            <div className="cover-art" aria-hidden="true">{(() => { const f = allEntries[0]; return f && f.photo ? <div className="cover-arch"><Thumb photo={f.photo} name={f.name} width={900} cls="big" /></div> : <div className="cover-arch"><img src={`${import.meta.env.BASE_URL}img/hero.jpg`} alt="" decoding="async" /><span className="ph-cap">{t("photo.ill")}</span></div>; })()}</div>
           </section>
           <div className="feed">
             {allEntries.map((e, i) => <Slide key={e.id} e={e} i={i} fav={favs.has(e.id)} onOpen={() => openDetail(e.id)} onFav={() => toggleFav(e.id)} />)}
