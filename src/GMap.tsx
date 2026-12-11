@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GOOGLE_MAPS_KEY } from "./config";
 import { LEVEL_COLOR, type Restaurant } from "./types";
+import { distKm, fmtKm } from "./geo";
 import { resolvePhoto, type Candidate } from "./google";
 import { classifyCandidate, GLUTEN_RE, trustOf } from "./classification";
 import { trustText } from "./labels";
@@ -46,21 +47,20 @@ function popup(lines: (string | { href: string; text: string })[], photo?: { nam
   return div;
 }
 
-/** Chincheta propia (SVG): maciza = sitio de SafeBite/OpenStreetMap con su color de nivel; hueca = descubierto en reseñas de Google. */
+/** Chincheta en píldora (SVG): distancia al centro de la búsqueda y ✓ si está verificado. Color = nivel; blanca con borde discontinuo = descubierto en reseñas de Google (sin clasificar). */
 type PinStyle = "solid" | "verified" | "hollow";
-function pin(color: string, opts: { style: PinStyle; selected: boolean }): google.maps.Icon {
-  const k = opts.selected ? 1.3 : 1;
-  const w = Math.round(30 * k), h = Math.round(40 * k);
-  const body = "M15 1.5C7.9 1.5 2.2 7.2 2.2 14.3c0 9.4 12.8 24.2 12.8 24.2s12.8-14.8 12.8-24.2C27.8 7.2 22.1 1.5 15 1.5z";
-  const wrap = (inner: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 30 40">${inner}</svg>`;
-  // hueco = encontrado con Google (sin clasificar) · macizo = dato declarado (OSM, comunidad) · macizo con marca de verificación = SOLO verificado por SafeBite
-  const svg = opts.style === "hollow"
-    ? wrap(`<path d="${body}" fill="#fff" stroke="${color}" stroke-width="3" stroke-dasharray="4 2.5"/><circle cx="15" cy="14.3" r="4.6" fill="${color}"/>`)
-    : wrap(`<path d="${body}" fill="${color}" stroke="${opts.selected ? "#161B22" : "#fff"}" stroke-width="2.2"/>` +
-        (opts.style === "verified"
-          ? `<circle cx="15" cy="14.3" r="7" fill="#161B22"/><path d="M11.4 14.4l2.6 2.6 4.8-5.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
-          : `<circle cx="15" cy="14.3" r="5" fill="#fff"/>`));
-  return { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h), anchor: new google.maps.Point(w / 2, h - 1) };
+function pin(color: string, opts: { style: PinStyle; selected: boolean; km?: string }): google.maps.Icon {
+  const k = opts.selected ? 1.22 : 1;
+  const label = opts.km ?? "·", unit = opts.km ? "km" : "", tick = opts.style === "verified";
+  const w0 = 26 + label.length * 8.2 + (unit ? 16 : 0) + (tick ? 16 : 0), h0 = 32;
+  const w = Math.round(w0 * k), h = Math.round(h0 * k);
+  const hollow = opts.style === "hollow", fg = hollow ? color : "#fff";
+  const body = `<rect x="3" y="3" width="${w0 - 6}" height="26" rx="13" fill="${hollow ? "#fff" : color}" stroke="${hollow ? color : "#fff"}" stroke-width="${hollow ? 2 : 3}"${hollow ? ' stroke-dasharray="4 3"' : ""}/>`;
+  const text = `<text x="${(tick ? 29 : 13)}" y="21" font-family="DM Sans,Arial,sans-serif" font-size="14" font-weight="700" fill="${fg}">${label}</text>` +
+    (unit ? `<text x="${(tick ? 29 : 13) + label.length * 8.2 + 2}" y="21" font-family="DM Sans,Arial,sans-serif" font-size="10" font-weight="600" fill="${fg}">${unit}</text>` : "") +
+    (tick ? `<path d="m10 16 3 3 6-7" fill="none" stroke="${fg}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>` : "");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w0} ${h0}">${body}${text}</svg>`;
+  return { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h), anchor: new google.maps.Point(w / 2, h / 2) };
 }
 
 function el_(tag: string, cls?: string, text?: string): HTMLElement {
@@ -121,6 +121,7 @@ function candPopup(c: Candidate, onPropose: (c: Candidate) => void): HTMLElement
 }
 
 interface Props {
+  origin?: { lat: number; lng: number } | null;
   items: Restaurant[];
   cands: Candidate[];
   selId?: string;
@@ -131,7 +132,7 @@ interface Props {
   onFail: () => void;
 }
 
-export default function GMap({ items, cands, selId, onSelect, onPropose, onPoi, ctl, onFail }: Props) {
+export default function GMap({ origin, items, cands, selId, onSelect, onPropose, onPoi, ctl, onFail }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<google.maps.Map | null>(null);
   const info = useRef<google.maps.InfoWindow | null>(null);
@@ -208,7 +209,7 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, onPoi, 
       const sel = key === selId;
       const mk = new google.maps.Marker({
         map: m, position: { lat, lng }, zIndex: sel ? 999 : undefined,
-        icon: pin(color, { style, selected: sel }),
+        icon: pin(color, { style, selected: sel, km: origin ? fmtKm(distKm(origin, { lat, lng }), currentLang()) : undefined }),
       });
       mk.addListener("click", () => { click?.(); info.current?.setContent(content); info.current?.open({ map: m, anchor: mk }); });
       markers.current.push(mk);
@@ -223,7 +224,7 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, onPoi, 
         candPopup(c, x => proposeRef.current(x)),
         () => selectRef.current(c.gid));
     }
-  }, [items, cands, selId, ready]);
+  }, [items, cands, selId, ready, origin]);
 
   useEffect(() => {
     const r = selId ? reg.current[selId] : undefined;
