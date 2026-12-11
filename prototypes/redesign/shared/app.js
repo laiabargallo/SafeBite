@@ -41,29 +41,29 @@ const countWith = (skip, patch) => RESTAURANTS.filter(r => passes(r, { ...state.
 const hash = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const rng = seed => { let a = seed; return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 function art(r, v = 0) {
-  const R = rng(hash(r.id) + v * 977), pick = a => a[Math.floor(R() * a.length)], k = TK;
-  const px = 150 + R() * 100 + (v % 2 ? 40 : -20), py = 130 + R() * 40;
-  let defs = "", bg = "", shapes = "";
-  if (P.id === "A") {
-    bg = `<rect width="400" height="300" fill="${pick([k.peachSoft, k.skySoft, k.honeySoft, k.lilacSoft, k.roseSoft, k.sageSoft])}"/>`;
-    for (let i = 0; i < 5; i++) shapes += `<circle cx="${R() * 400}" cy="${R() * 300}" r="${30 + R() * 60}" fill="${pick([k.peach, k.sage, k.honey, k.sky, k.lilac, k.rose])}" opacity=".35"/>`;
-    shapes += `<circle cx="${px}" cy="${py}" r="92" fill="#fff"/><circle cx="${px}" cy="${py}" r="70" fill="${k.surface2}"/>`;
-    for (let i = 0; i < 7; i++) shapes += `<circle cx="${px + (R() - .5) * 90}" cy="${py + (R() - .5) * 90}" r="${7 + R() * 12}" fill="${pick([k.peach, k.sage, k.honey, k.sky, k.lilac, k.rose])}"/>`;
-  } else if (P.id === "B") {
-    const c1 = pick([k.sky, k.peach, k.lilac, k.mint, k.rose, k.honey]), c2 = pick([k.honeySoft, k.skySoft, k.peachSoft, k.lilacSoft, k.roseSoft]);
-    defs = `<linearGradient id="g${r.id}${v}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
-    bg = `<rect width="400" height="300" fill="url(#g${r.id}${v})"/>`;
-    for (let x = 0; x <= 400; x += 40) shapes += `<path d="M${x} 0V300" stroke="${k.ink}" stroke-opacity=".06"/>`;
-    for (let y = 0; y <= 300; y += 40) shapes += `<path d="M0 ${y}H400" stroke="${k.ink}" stroke-opacity=".06"/>`;
-    shapes += `<circle cx="${px}" cy="${py}" r="88" fill="#fff" fill-opacity=".55"/><circle cx="${px}" cy="${py}" r="88" fill="none" stroke="${k.ink}" stroke-opacity=".25" stroke-width="1.5"/><circle cx="${px}" cy="${py}" r="58" fill="none" stroke="${k.ink}" stroke-opacity=".18" stroke-dasharray="3 5"/>`;
-    for (let i = 0; i < 4; i++) shapes += `<rect x="${R() * 360}" y="${R() * 260}" width="${14 + R() * 26}" height="6" rx="3" fill="${k.ink}" opacity=".12"/>`;
-  } else {
-    defs = `<radialGradient id="g${r.id}${v}" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="#4A5A4F"/><stop offset="1" stop-color="#1E2723"/></radialGradient><radialGradient id="h${r.id}${v}"><stop offset="0" stop-color="${k.honey}" stop-opacity=".55"/><stop offset="1" stop-color="${k.honey}" stop-opacity="0"/></radialGradient>`;
-    bg = `<rect width="400" height="300" fill="url(#g${r.id}${v})"/><circle cx="${px}" cy="${py}" r="170" fill="url(#h${r.id}${v})"/>`;
-    shapes += `<circle cx="${px}" cy="${py + 6}" r="96" fill="#000" opacity=".22"/><circle cx="${px}" cy="${py}" r="92" fill="${k.surface}"/><circle cx="${px}" cy="${py}" r="72" fill="${k.bg}" stroke="${k.honey}" stroke-width="2"/>`;
-    for (let i = 0; i < 6; i++) shapes += `<ellipse cx="${px + (R() - .5) * 100}" cy="${py + (R() - .5) * 100}" rx="${5 + R() * 9}" ry="${3 + R() * 5}" transform="rotate(${R() * 180} ${px} ${py})" fill="${pick([k.sage, k.peach, k.honey])}"/>`;
+  // Composiciones gráficas simuladas (NO fotografías): cada propuesta tiene su propio lenguaje visual.
+  const R = rng(hash(r.id) + v * 977), pick = a => a[Math.floor(R() * a.length)], k = TK, ini = esc(r.name.trim()[0].toUpperCase());
+  let s = "";
+  if (P.id === "A") { // recortes de papel: bloques de color planos y formas geométricas, sin degradados
+    const cols = [k.peach, k.sage, k.honey, k.sky, k.rose, k.lilac, k.mint], c = [pick(cols), pick(cols), pick(cols), pick(cols)];
+    s = `<rect width="400" height="300" fill="${c[0]}"/><path d="M0 300V190A200 200 0 0 1 400 190V300Z" fill="${c[1]}"/><circle cx="${90 + R() * 220}" cy="${70 + R() * 40}" r="${46 + R() * 22}" fill="${c[2]}"/>` +
+      `<rect x="${R() * 200}" y="210" width="${100 + R() * 120}" height="90" rx="45" fill="${c[3]}"/><path d="M${R() * 300} 0h60l-60 70z" fill="${k.ink}" opacity=".9"/>` +
+      `<text x="24" y="276" font-family="Bricolage Grotesque,Inter,sans-serif" font-weight="800" font-size="120" fill="${k.ink}">${ini}</text>`;
+  } else if (P.id === "B") { // plano técnico: retícula, ejes y un único acento
+    const acc = pick([k.mint, k.sky, k.honey, k.rose]);
+    s = `<rect width="400" height="300" fill="${k.surface2}"/>`;
+    for (let x = 0; x <= 400; x += 25) s += `<path d="M${x} 0V300" stroke="${k.ink}" stroke-opacity="${x % 100 ? .06 : .16}"/>`;
+    for (let y = 0; y <= 300; y += 25) s += `<path d="M0 ${y}H400" stroke="${k.ink}" stroke-opacity="${y % 100 ? .06 : .16}"/>`;
+    const cx = 100 + R() * 200, cy = 80 + R() * 120, w = 60 + R() * 90;
+    s += `<rect x="${cx - w / 2}" y="${cy - w / 2}" width="${w}" height="${w}" fill="${acc}" stroke="${k.ink}" stroke-width="1.5"/><circle cx="${cx + w / 2}" cy="${cy + w / 2}" r="7" fill="${k.ink}"/><path d="M0 ${cy}H400M${cx} 0V300" stroke="${k.ink}" stroke-width="1" stroke-dasharray="4 4"/>` +
+      `<text x="16" y="34" font-family="ui-monospace,Menlo,monospace" font-size="15" fill="${k.ink}">${esc(r.id.toUpperCase())} · ${String(v + 1).padStart(2, "0")}</text>`;
+  } else { // editorial: fondo oscuro cálido, inicial serif gigante y marco fino
+    const g = pick([k.honey, k.peach, k.sage, k.rose]);
+    s = `<rect width="400" height="300" fill="${pick(["#22301F", "#2B2420", "#1F2B2E", "#2E2227"])}"/><rect x="14" y="14" width="372" height="272" fill="none" stroke="${g}" stroke-opacity=".55"/>` +
+      `<text x="200" y="${200 + R() * 8}" text-anchor="middle" font-family="Fraunces,Georgia,serif" font-style="italic" font-weight="300" font-size="${170 + R() * 25}" fill="${g}" fill-opacity=".92">${ini}</text>` +
+      `<path d="M40 40h40M320 260h40" stroke="${g}" stroke-width="2"/>`;
   }
-  return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><defs>${defs}</defs>${bg}${shapes}</svg>`;
+  return `<svg viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">${s}</svg>`;
 }
 const photo = (r, v = 0) => r.photo
   ? `<div class="ph" role="img" aria-label="${esc(T("photo.alt", { name: r.name }))}">${art(r, v)}</div>`

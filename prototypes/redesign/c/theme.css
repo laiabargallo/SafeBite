@@ -69,3 +69,26 @@ h1,h2,h3{letter-spacing:-.015em}
  .list>.card,.explore[data-view=map] .list>.card{aspect-ratio:auto;height:0;padding-bottom:125%;width:100%}
  .list>.card.skel{padding-bottom:125%}
 }
+
+/* ===== Identidad C «Revista gastronómica»: serif cursiva, marcos finos, ritmo editorial, esquinas casi rectas ===== */
+:root{--r-card:3px;--r-btn:2px;--r-search:2px;--r-field:2px;--sh-card:none;--sh-chip:0 0 0 1px var(--ink)}
+h1,h2,h3{font-weight:400}
+.pcount,.dbody h2,.cname,.dhead h1,.page h1{font-style:italic;font-weight:400}
+.dhead h1,.page h1{font-size:2.4rem;line-height:1.05}
+.dbody h2{font-size:1.5rem;border-bottom:1px solid var(--ink);padding-bottom:6px;margin-bottom:14px}
+.cname{font-size:1.65rem}
+.card{background:#1E2723;outline:0}
+.searchbar,.suggest,.mapctl,.safety,.menu,.tablewrap{box-shadow:0 0 0 1px var(--ink);border-radius:2px}
+.chip,.vtoggle{border-radius:2px;box-shadow:0 0 0 1px var(--ink);background:var(--bg)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.vtoggle{border-radius:2px;background:var(--ink)}
+.vchip,.lchip{border-radius:2px}
+.fav{border-radius:2px;background:rgba(249,244,234,.95)}
+.btn.primary{background:var(--ink);color:var(--bg)}
+.safety{background:var(--surface);border:0;box-shadow:0 0 0 1px var(--ink)}
+.srow{border-radius:2px}.sico{border-radius:2px}
+.dbody{border-radius:0}
+.filters{border-radius:0}.panel{border-radius:0}
+.dtabs a:nth-child(n){background:none;border-radius:0;border-bottom:1px solid var(--ink);padding:8px 2px;font-style:italic;font-family:var(--f-head)}
+.stats div:nth-child(n),.rvbox{background:var(--surface);border-radius:2px;box-shadow:0 0 0 1px var(--line)}
+.onbart,.avatar{border-radius:2px}
