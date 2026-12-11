@@ -3,7 +3,7 @@ import { createRequire } from "module"; const require = createRequire(import.met
 const port = process.argv[2] || 8130, base = `http://localhost:${port}/`;
 let ok = 0, ko = 0; const chk = (c, m) => { c ? ok++ : (ko++, console.log("✗", m)); };
 const b = await chromium.launch();
-for (const [id, vp] of [["norte", [390, 844]], ["ruta", [390, 844]], ["mercado", [390, 844]], ["norte", [1440, 900]], ["ruta", [1440, 900]], ["mercado", [1440, 900]]]) {
+for (const [id, vp] of [["norte", [390, 844]], ["ruta", [390, 844]], ["mercado", [390, 844]], ["mezcla", [390, 844]], ["norte", [1440, 900]], ["ruta", [1440, 900]], ["mercado", [1440, 900]], ["mezcla", [1440, 900]]]) {
   const tag = `${id}@${vp[0]}`, p = await b.newPage({ viewport: { width: vp[0], height: vp[1] } }), errs = [], ext = [];
   p.on("console", m => { if (["error", "warning"].includes(m.type())) errs.push(m.text()); }); p.on("pageerror", e => errs.push(e.message));
   p.on("request", r => { if (!r.url().startsWith(base) && !r.url().startsWith("data:")) ext.push(r.url()); });
@@ -13,7 +13,7 @@ for (const [id, vp] of [["norte", [390, 844]], ["ruta", [390, 844]], ["mercado",
   chk(await p.locator('nav.nav button').count() === 4, `${tag}: 4 destinos de navegación`);
   chk(await p.locator(".mapsim").count() === 1, `${tag}: mapa etiquetado como simulado`);
   // filtros
-  await p.locator('[data-act="filters"]').first().click(); await p.waitForTimeout(500);
+  await p.locator('[data-act="filters"]:visible').first().click(); await p.waitForTimeout(500);
   chk(await p.locator("#filters[data-open=true]").count() === 1, `${tag}: abre filtros`);
   await p.locator('#filters [data-act="set-trust"][data-v="verified"]').click(); await p.waitForTimeout(100);
   chk((await p.locator(".modal footer .solid").innerText()).includes("3"), `${tag}: filtro verificados = 3`);

@@ -28,3 +28,8 @@ Curvas ease-out/drawer propias, `:active` con escala, `:hover` solo con puntero 
 
 ## Nota de honestidad
 Las fotos no son de los locales y llevan siempre «Foto ilustrativa». Favoritos, registro, perfil y onboarding aún no existen en SafeBite y llevan la etiqueta «Propuesta de diseño». Las reseñas de Google son un marcador, sin reseñas inventadas.
+
+## D · Mezcla (C Mercado + B Ruta) — elegida tras la primera ronda
+- **De Mercado:** blanco roto + bloques bosque/cobalto/ciruela/petróleo/tinta, fotos en arco, Bricolage Grotesque + DM Sans, dock flotante, feed de pantalla completa (vista «Lista»).
+- **De Ruta:** el mapa es la pantalla de inicio; pines en píldora con distancia (con ✓ si están verificados) del color del bloque; carrusel inferior sincronizado con los pines; banda Estado/Nivel/Distancia en la ficha; en escritorio, panel izquierdo (lista o ficha) + mapa.
+- Carpeta `prototypes/gluhere/mezcla/` (reutiliza `mercado.css`). Pruebas: 224 comprobaciones OK, contraste AA.
