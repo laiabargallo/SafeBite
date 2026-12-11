@@ -687,10 +687,6 @@ export default function App() {
               <div className="chips" role="group" aria-label={t("filters.title")}>
               {QUICK.map(q => <button key={q.k} aria-pressed={quick === q.k} onClick={() => applyQuick(q.k)}>{q.k === "verified" && <Icon name="shield" size={15} />}{t(q.label)}</button>)}
             </div>
-              <div className="cover-start">
-                <button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button>
-                <div className="city-row">{CITIES.map(c => <button key={c.name.en} className="city" disabled={loading} onClick={() => goCity(c)}>{c.name[lang]}</button>)}</div>
-              </div>
               <div className="msgs">
               <p className="hint"><Icon name="alert" size={13} />{t("notice.confirm")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></p>
               <div className="list-head">

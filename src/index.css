@@ -504,3 +504,4 @@ dialog select:focus-visible, dialog input:focus-visible, dialog textarea:focus-v
 .city-row.scroll .city { flex: none; background: #fff; box-shadow: 0 1px 6px rgba(22,27,34,.12); }
 @media (min-width: 800px) { .panel .city-row.scroll { flex-wrap: wrap; overflow: visible; padding: 2px 16px 10px; } .panel .city-row.scroll .city { background: var(--surface-2); box-shadow: none; } }
 .city.near { display: inline-flex; align-items: center; gap: 6px; background: var(--forest) !important; color: #fff; box-shadow: none !important; }
+.explore.empty .cover .list-head { display: none; }
