@@ -1,0 +1,71 @@
+/* C · Premium y gastronómica: lista editorial con fotos grandes (4:5), tipografía serif, mapa como vista alternativa */
+@font-face{font-family:"Fraunces";src:url(../shared/fonts/fraunces-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+:root{--f-head:"Fraunces",Georgia,serif;--w-head:560;
+ --r-card:26px;--r-btn:14px;--r-search:18px;--r-field:14px;
+ --sh-card:0 18px 40px -22px rgba(30,39,35,.45);--sh-float:0 10px 34px rgba(30,39,35,.2);--sh-chip:0 1px 0 var(--line),0 0 0 1px var(--line);
+ --line2:#C9BDA6;--navon:#E6DFCD;--focus-soft:rgba(46,74,59,.25);
+ --map-land:#E8E1CF;--map-water:#C8D8D8;--map-park:#CBD8C0;--map-road:#F9F4EA;--map-road2:#FFFDF7;--map-label:#5F6863}
+h1,h2,h3{letter-spacing:-.015em}
+.explore{display:flex;flex-direction:column}
+.searchblock{position:relative;padding:14px 16px 4px;background:var(--bg)}
+.mapcol{display:none}
+.panel{position:relative;flex:1;background:var(--bg)}
+.grab{display:none}
+.phead{padding-top:6px}
+.pcount{font-size:1.25rem;font-weight:560}
+.list{padding:6px 16px 120px;gap:20px}
+.vtoggle{position:fixed;left:50%;transform:translateX(-50%);bottom:86px;z-index:40;background:var(--ink);color:var(--bg);box-shadow:var(--sh-float);min-height:48px;padding:0 22px}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.chip[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+.searchbar{box-shadow:0 0 0 1.5px var(--line)}
+/* tarjeta hero */
+.card{background:#1E2723;color:#fff}
+.card{aspect-ratio:4/5}
+.card .ph{position:absolute;inset:0;aspect-ratio:auto}
+.cbody{position:absolute;left:0;right:0;bottom:0;padding:56px 18px 18px;background:linear-gradient(transparent,rgba(30,39,35,.92) 62%);gap:8px}
+.cname{font-size:1.45rem;color:#fff}.cmeta{color:#F1EBDD}
+.card:has(.nophoto){background:var(--surface)}.card:has(.nophoto) .cbody{background:none;color:var(--ink)}
+.card:has(.nophoto) .cname{color:var(--ink)}.card:has(.nophoto) .cmeta{color:var(--ink2)}
+.card .lchip{background:rgba(255,255,255,.94)}
+.card .v-none{background:rgba(255,255,255,.94);box-shadow:none}
+.card[data-sel=true]{outline:3px solid var(--honey)}
+.v-ok{box-shadow:0 0 0 2px rgba(255,255,255,.9)}
+/* vista mapa: carrusel de tarjetas */
+.explore[data-view=map] .mapcol{display:block;position:absolute;inset:0}
+.explore[data-view=map] .searchblock{position:absolute;background:none}
+.explore[data-view=map] .searchbar{box-shadow:var(--sh-float)}
+.explore[data-view=map] .panel{position:absolute;left:0;right:0;bottom:0;flex:none;background:none;top:auto;z-index:15;pointer-events:none}
+.explore[data-view=map] .phead .pcount{display:none}
+.explore[data-view=map] .list{flex-direction:row;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 16px 130px;pointer-events:auto}
+.explore[data-view=map] .card{flex:none;width:76%;scroll-snap-align:center}
+.explore[data-view=map] .card{aspect-ratio:16/11}
+.explore[data-view=map] .searchhere{top:150px}
+.explore[data-view=map] .mapctl{bottom:auto;top:150px}
+.explore[data-view=map] .mapattr{bottom:auto;top:4px;display:none}
+.detail .dhead h1{font-size:2.1rem;font-weight:520}
+.dhero .gimg .ph{aspect-ratio:4/5}.gallery{background:var(--ink)}
+.dbody{border-radius:28px 28px 0 0;background:var(--bg);margin-top:-26px;position:relative}
+.safety{background:var(--surface);border:1.5px solid var(--verified)}
+@media(min-width:1024px){
+ .vtoggle{display:none}
+ .explore{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(360px,38%);grid-template-rows:auto 1fr;grid-template-areas:"search search" "panel map"}
+ .searchblock{grid-area:search;position:relative!important;padding:18px 24px 6px;flex-direction:row;align-items:center;flex-wrap:wrap}
+ .searchbar{flex:1;min-width:280px;max-width:520px}.chips{padding:0}
+ .mapcol{display:block!important;position:relative!important;inset:auto!important;grid-area:map}
+ .panel{position:relative!important;grid-area:panel;background:var(--bg)!important;pointer-events:auto!important;inset:auto!important}
+ .list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;align-content:start;padding:8px 24px 40px!important;overflow:auto;overflow-x:hidden!important}
+ .explore[data-view=map] .card{width:auto}.explore[data-view=map] .card{aspect-ratio:4/5}
+.card .ph{position:absolute;inset:0;aspect-ratio:auto}
+ .explore[data-view=map] .phead .pcount{display:flex}
+ .skels,.list .state{grid-column:1/-1}
+ .explore[data-view=map] .searchblock{position:relative!important}
+ .mapctl{top:auto!important;bottom:16px!important}.searchhere{top:16px!important}.mapattr{display:block!important;top:auto!important;bottom:6px!important}
+ .phead{padding:6px 24px 10px}
+ .dhero .gimg .ph{aspect-ratio:4/5}
+ .dbody{margin-top:0;background:none;border-radius:0}
+}
+.gnote{bottom:38px}
+@media(min-width:1024px){
+ .list>.card,.explore[data-view=map] .list>.card{aspect-ratio:auto;height:0;padding-bottom:125%;width:100%}
+ .list>.card.skel{padding-bottom:125%}
+}

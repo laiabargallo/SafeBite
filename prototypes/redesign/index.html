@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SafeBite · Rediseño: 3 propuestas (prototipo de diseño)</title>
+<style>
+@font-face{font-family:Inter;src:url(shared/fonts/inter-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Inter,system-ui,sans-serif;background:#FCF9F4;color:#292E2C}
+header{padding:28px 24px 8px;max-width:1280px;margin:0 auto}h1{font-size:1.9rem;margin:0 0 6px}p{margin:0;color:#454C48}
+.warn{display:inline-block;margin-top:12px;background:#FBF0CE;color:#6B4F00;border-radius:99px;padding:5px 12px;font-size:13px;font-weight:600}
+.ctl{max-width:1280px;margin:16px auto;padding:0 24px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.ctl label{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:600}.ctl select{padding:8px 10px;border-radius:10px;border:1px solid #E8DFD1;background:#fff;font:inherit}
+main{max-width:1280px;margin:0 auto;padding:8px 24px 48px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:28px}
+section{background:#fff;border-radius:24px;padding:20px;box-shadow:0 8px 28px rgba(41,46,44,.07)}
+section h2{margin:0 0 4px;font-size:1.2rem}section p{font-size:.92rem;margin-bottom:14px}
+.phone{width:390px;height:844px;border:0;border-radius:28px;background:#fff;box-shadow:0 0 0 8px #292E2C;transform-origin:0 0}
+.frame{width:calc(390px*.72);height:calc(844px*.72 + 12px);padding:8px 0 0 8px;overflow:hidden}.frame iframe{transform:scale(.72)}
+.links{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.links a{padding:10px 16px;border-radius:99px;background:#292E2C;color:#FCF9F4;text-decoration:none;font-weight:600;font-size:14px}.links a+a{background:#F5EEE3;color:#292E2C}
+a:focus-visible,select:focus-visible{outline:3px solid #292E2C;outline-offset:2px}
+</style>
+</head>
+<body>
+<header><h1>SafeBite · Rediseño visual — 3 propuestas</h1>
+<p>Prototipos navegables e independientes. Datos, fotos y mapa son <b>simulados</b> (sin peticiones a Google). No forman parte de la app.</p><span class="warn">Propuesta de diseño · no integrada en SafeBite</span></header>
+<div class="ctl"><label>Pantalla <select id="scr"></select></label><label>Idioma <select id="lng"><option value="es">Español</option><option value="ca">Català</option><option value="en">English</option><option value="fr">Français</option></select></label></div>
+<main id="m"></main>
+<script>
+const P=[["a","A · Minimalista y cálida","Mapa a pantalla completa con hoja inferior arrastrable; tarjetas verticales con foto grande, melocotón como acento."],
+["b","B · Moderna y tecnológica","Mapa arriba y lista compacta debajo; datos en monoespaciada; en escritorio, 3 columnas (filtros · lista · mapa)."],
+["c","C · Premium y gastronómica","Lista editorial con fotos grandes y tipografía serif; el mapa es una vista alternativa con carrusel de tarjetas."]];
+const S=["explore","detail","favorites","propose","report","profile","login","register","onboarding","admin"];
+const scr=document.getElementById("scr");S.forEach(s=>scr.add(new Option(s,s)));
+const m=document.getElementById("m");
+P.forEach(([id,n,d])=>m.insertAdjacentHTML("beforeend",`<section><h2>${n}</h2><p>${d}</p><div class="frame"><iframe class="phone" title="${n} móvil" data-p="${id}"></iframe></div><div class="links"><a href="${id}/index.html">Abrir completa (escritorio)</a><a href="${id}/index.html?screen=detail&bar=0">Ficha</a></div></section>`));
+function up(){document.querySelectorAll("iframe").forEach(f=>f.src=`${f.dataset.p}/index.html?screen=${scr.value}&lang=${lng.value}&bar=0`)}
+scr.onchange=lng.onchange=up;up();
+</script>
+</body></html>
