@@ -12,7 +12,7 @@ export default function Duplicates({ c }: { c: Ctx }) {
   const pairs = useMemo(() => duplicatePairs(c.places), [c.places]);
   return (
     <>
-      <p className="muted">SafeBite nunca fusiona locales por su cuenta: la cercanía sola no basta. Aquí solo se avisa; decides tú, y los niveles y evidencias de cada local siguen siendo suyos.</p>
+      <p className="muted">GluHere nunca fusiona locales por su cuenta: la cercanía sola no basta. Aquí solo se avisa; decides tú, y los niveles y evidencias de cada local siguen siendo suyos.</p>
       {pairs.length === 0 && <p className="muted">No hay posibles duplicados.</p>}
       <div className="admin-list">
         {pairs.map(({ a, b, result }) => (

@@ -521,7 +521,7 @@ export default function App() {
         </div>
       )}
       <header className="topbar">
-        <div className="brand"><Logo size={30} /><span className="wordmark">Safe<b>Bite</b></span><small>{t("app.subtitle")}</small></div>
+        <div className="brand"><Logo size={30} /><span className="wordmark">Glu<b>Here</b></span><small>{t("app.subtitle")}</small></div>
         <form className="searchform" onSubmit={searchName}>
           <label className="searchbox">
             <Icon name="search" size={18} />
@@ -677,7 +677,7 @@ export default function App() {
               <p className="honest">{t("hero.honest")}</p>
             </div>
           )}
-          {filtered.length > 0 && <h3 className="section-title">SafeBite · {filtered.length}</h3>}
+          {filtered.length > 0 && <h3 className="section-title">GluHere · {filtered.length}</h3>}
           {filtered.map(r => {
             const sel = r.id === selId;
             return (

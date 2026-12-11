@@ -1,4 +1,4 @@
-# SafeBite — Restaurantes sin gluten
+# GluHere — Restaurantes sin gluten
 
 Web app móvil para encontrar restaurantes sin gluten cerca de ti, en cualquier país.
 Los datos salen de OpenStreetMap (`diet:gluten_free`) y se muestran como no verificados
@@ -11,7 +11,7 @@ npm run dev
 
 ## Locales propios (`public/locales.json`)
 
-Aquí se añaden los locales que SafeBite ha **comprobado uno a uno** mirando la web, la carta
+Aquí se añaden los locales que GluHere ha **comprobado uno a uno** mirando la web, la carta
 o las redes del propio local. No se copian listas de otras webs o apps.
 
 ```json
@@ -32,7 +32,7 @@ o las redes del propio local. No se copian listas de otras webs o apps.
 
 `level`: 0 = sin información suficiente · 1 = opciones sin gluten declaradas · 2 = protocolo declarado · 3 = 100% sin gluten declarado.
 
-Un local solo se muestra como **verificado por SafeBite** si la entrada incluye una evidencia real de la comprobación:
+Un local solo se muestra como **verificado por GluHere** si la entrada incluye una evidencia real de la comprobación:
 
 ```json
 "verification": { "at": "2026-03-01", "note": "Carta oficial revisada y llamada al local" }
@@ -49,7 +49,7 @@ La migración opcional de la base de datos está en `supabase/migrations/` (con 
 ## Fiabilidad, verificación y moderación
 
 - **Coincidencias** (`src/matching.ts`): el `place_id` de Google manda; sin él se combinan nombre, dirección y distancia. La cercanía sola nunca fusiona y, ante la duda, los locales quedan separados (con un aviso «posible duplicado»).
-- **Evidencia** (`src/verification.ts`): cada comprobación guarda origen (declarado por el local / comprobado por SafeBite), fecha, fuente, web o documento y 7 características Sí/No/Sin datos. Solo una comprobación de SafeBite verifica; caduca a los 180 días (configurable en `app_settings`) y el historial se conserva. Una mención de Google nunca modifica ni revoca una verificación.
+- **Evidencia** (`src/verification.ts`): cada comprobación guarda origen (declarado por el local / comprobado por GluHere), fecha, fuente, web o documento y 7 características Sí/No/Sin datos. Solo una comprobación de GluHere verifica; caduca a los 180 días (configurable en `app_settings`) y el historial se conserva. Una mención de Google nunca modifica ni revoca una verificación.
 - **Avisos** (`src/reports.ts`): usuarios con cuenta, cola privada, 5/día y 1 por local y día (también en SQL).
 - **Panel** (`src/Admin.tsx`, `src/admin/`): propuestas, evidencia (guardar parcial / verificar), incidencias, caducidades, historial de decisiones (con motivo), duplicados y **consumo y costes**. Las decisiones pasan por RPC atómicas (cambio + registro en una transacción).
 - **Base de datos**: `supabase/MIGRATIONS.md` (copia de seguridad, orden, comprobaciones, reversión). Pruebas de permisos en local: `npm run test:db`.

@@ -46,7 +46,7 @@ export default function Usage() {
   return (
     <div className="usage">
       <p className="muted">
-        Cuenta las peticiones <b>facturables que el servidor de SafeBite hace a Google Places</b> (búsquedas, detalles, fotos y autocompletar). El coste es una <b>estimación interna</b> con la lista de precios
+        Cuenta las peticiones <b>facturables que el servidor de GluHere hace a Google Places</b> (búsquedas, detalles, fotos y autocompletar). El coste es una <b>estimación interna</b> con la lista de precios
         global de Google ({PRICING_SOURCE.updated}); <b>no es tu factura</b>. No incluye la carga del mapa (la factura Google al navegador) ni otras APIs, y supone que esta es la única actividad de la cuenta de facturación (topes gratuitos por SKU, no un crédito general).
         No se guardan IP, búsquedas, ubicaciones ni datos personales: solo contadores por día, operación y SKU.
       </p>

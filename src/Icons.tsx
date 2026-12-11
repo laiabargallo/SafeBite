@@ -26,12 +26,13 @@ export function Icon({ name, size = 18, className }: { name: keyof typeof P; siz
   );
 }
 
-/** Marca provisional de SafeBite: una chincheta de mapa con un check (lugar seguro). */
+/** Marca GluHere: disco con un mordisco y una marca de verificación (lugar comprobado). Hereda el color del texto. */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-      <path fill="#FFB347" d="M16 2.5C9.6 2.5 4.5 7.6 4.5 13.9c0 7.7 11.5 15.6 11.5 15.6s11.5-7.9 11.5-15.6C27.5 7.6 22.4 2.5 16 2.5z" />
-      <path d="M10.8 14.2l3.7 3.7 6.8-7.3" stroke="#2b2118" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="logo">
+      <defs><mask id="gh-bite"><rect width="32" height="32" fill="#fff" /><circle cx="26" cy="6" r="6.5" fill="#000" /></mask></defs>
+      <circle cx="16" cy="16" r="15" fill="currentColor" mask="url(#gh-bite)" />
+      <path d="m9.5 17 4.5 4.5 8.5-9.5" fill="none" stroke="var(--paper)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

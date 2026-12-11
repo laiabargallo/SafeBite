@@ -11,11 +11,11 @@ const FEATURE_LABEL: Record<string, string> = {
 };
 const ERR: Record<string, string> = {
   basis: "Elige el origen de la información.", source: "Elige la fuente.", date: "La fecha no es válida.", date_future: "La fecha no puede ser futura.", url: "La web o documento debe empezar por http(s)://",
-  features: "Faltan características.", observations_long: "Las observaciones pasan de 500 caracteres.", no_evidence: "Una comprobación de SafeBite necesita una web/documento o una observación de al menos 10 caracteres.",
+  features: "Faltan características.", observations_long: "Las observaciones pasan de 500 caracteres.", no_evidence: "Una comprobación de GluHere necesita una web/documento o una observación de al menos 10 caracteres.",
 };
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** Registro de evidencia. «Declarado por el local» no verifica nada; solo «Comprobado por SafeBite» (con evidencia) marca el local como verificado. */
+/** Registro de evidencia. «Declarado por el local» no verifica nada; solo «Comprobado por GluHere» (con evidencia) marca el local como verificado. */
 export default function EvidenceForm({ c, placeId, setPlaceId }: { c: Ctx; placeId: string; setPlaceId: (id: string) => void }) {
   const [basis, setBasis] = useState<EvidenceRecord["basis"]>("safebite_checked");
   const [source, setSource] = useState<EvidenceRecord["source"]>("official_site");
@@ -41,7 +41,7 @@ export default function EvidenceForm({ c, placeId, setPlaceId }: { c: Ctx; place
 
   return (
     <div className="evform">
-      <p className="muted">Una comprobación de SafeBite es la única que marca un local como verificado, y caduca a los {c.settings.reviewDays} días. Lo que declara el local se guarda aparte y nunca verifica. Ningún dato se da por «sí» si no se marca.</p>
+      <p className="muted">Una comprobación de GluHere es la única que marca un local como verificado, y caduca a los {c.settings.reviewDays} días. Lo que declara el local se guarda aparte y nunca verifica. Ningún dato se da por «sí» si no se marca.</p>
       <label className="lbl">Local
         <select value={placeId} onChange={e => setPlaceId(e.target.value)}>
           <option value="">— elige un local —</option>
@@ -53,7 +53,7 @@ export default function EvidenceForm({ c, placeId, setPlaceId }: { c: Ctx; place
           <div className="row2">
             <label className="lbl">Origen de la información
               <select value={basis} onChange={e => setBasis(e.target.value as EvidenceRecord["basis"])}>
-                {EVIDENCE_BASES.map(b => <option key={b} value={b}>{b === "venue_declared" ? "Declarado por el local" : "Comprobado por SafeBite"}</option>)}
+                {EVIDENCE_BASES.map(b => <option key={b} value={b}>{b === "venue_declared" ? "Declarado por el local" : "Comprobado por GluHere"}</option>)}
               </select>
             </label>
             <label className="lbl">Fuente
@@ -97,7 +97,7 @@ export default function EvidenceForm({ c, placeId, setPlaceId }: { c: Ctx; place
           {history.length === 0 && <p className="muted">Sin evidencia registrada. El local figura como «pendiente de verificación».</p>}
           {history.map((e, i) => (
             <p key={e.id ?? i} className="muted histrow">
-              <b>{e.basis === "safebite_checked" ? "Comprobado por SafeBite" : "Declarado por el local"}</b> · {dayStr(e.checkedAt)} · {SOURCE_LABEL[e.source]}
+              <b>{e.basis === "safebite_checked" ? "Comprobado por GluHere" : "Declarado por el local"}</b> · {dayStr(e.checkedAt)} · {SOURCE_LABEL[e.source]}
               {e.url && <> · <a href={e.url} target="_blank" rel="noreferrer">enlace ↗</a></>}
               {e.observations && <> · {e.observations}</>}
             </p>

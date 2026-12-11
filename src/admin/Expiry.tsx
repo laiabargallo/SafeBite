@@ -30,7 +30,7 @@ export default function Expiry({ c }: { c: Ctx }) {
       {q.due.length === 0 && <p className="muted">Ninguna.</p>}
       <div className="admin-list">{q.due.map(x => row(x, "due"))}</div>
       <h4>Sin verificar ({q.pending.length})</h4>
-      <p className="muted">Locales aprobados que SafeBite aún no ha comprobado: se muestran como «pendiente de verificación».</p>
+      <p className="muted">Locales aprobados que GluHere aún no ha comprobado: se muestran como «pendiente de verificación».</p>
       <h4>Periodo de revisión</h4>
       <div className="row2">
         <label className="lbl">Días hasta que caduca
