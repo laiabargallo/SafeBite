@@ -56,9 +56,9 @@ function pin(color: string, opts: { style: PinStyle; selected: boolean }): googl
   // hueco = encontrado con Google (sin clasificar) · macizo = dato declarado (OSM, comunidad) · macizo con marca de verificación = SOLO verificado por SafeBite
   const svg = opts.style === "hollow"
     ? wrap(`<path d="${body}" fill="#fff" stroke="${color}" stroke-width="3" stroke-dasharray="4 2.5"/><circle cx="15" cy="14.3" r="4.6" fill="${color}"/>`)
-    : wrap(`<path d="${body}" fill="${color}" stroke="${opts.selected ? "#2b2118" : "#fff"}" stroke-width="2.2"/>` +
+    : wrap(`<path d="${body}" fill="${color}" stroke="${opts.selected ? "#161B22" : "#fff"}" stroke-width="2.2"/>` +
         (opts.style === "verified"
-          ? `<circle cx="15" cy="14.3" r="7" fill="#2b2118"/><path d="M11.4 14.4l2.6 2.6 4.8-5.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+          ? `<circle cx="15" cy="14.3" r="7" fill="#161B22"/><path d="M11.4 14.4l2.6 2.6 4.8-5.2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
           : `<circle cx="15" cy="14.3" r="5" fill="#fff"/>`));
   return { url: "data:image/svg+xml;charset=UTF-8," + encodeURIComponent(svg), scaledSize: new google.maps.Size(w, h), anchor: new google.maps.Point(w / 2, h - 1) };
 }
@@ -160,16 +160,16 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, onPoi, 
       const m = new Map(el.current, { center: { lat: 41.3874, lng: 2.1686 }, zoom: 13, streetViewControl: false, mapTypeControl: false, fullscreenControl: false, clickableIcons: true, gestureHandling: "greedy",
         // Mapa más limpio, con los negocios de Google en discreto
         styles: [
-          { elementType: "geometry", stylers: [{ color: "#f7f1e6" }] },
-          { elementType: "labels.text.fill", stylers: [{ color: "#8a7b6b" }] },
-          { elementType: "labels.text.stroke", stylers: [{ color: "#fffaf1" }] },
-          { featureType: "water", elementType: "geometry", stylers: [{ color: "#cfe3ec" }] },
-          { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#f1ead9" }] },
-          { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#e4ecd3" }] },
+          { elementType: "geometry", stylers: [{ color: "#EDF0EB" }] },
+          { elementType: "labels.text.fill", stylers: [{ color: "#6C7A70" }] },
+          { elementType: "labels.text.stroke", stylers: [{ color: "#F5F6F3" }] },
+          { featureType: "water", elementType: "geometry", stylers: [{ color: "#C6DCEB" }] },
+          { featureType: "landscape.natural", elementType: "geometry", stylers: [{ color: "#E3E8E2" }] },
+          { featureType: "poi.park", elementType: "geometry", stylers: [{ color: "#CDE3D2" }] },
           { featureType: "road", elementType: "geometry", stylers: [{ color: "#ffffff" }] },
-          { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#efe4d2" }] },
-          { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#ffe7b3" }] },
-          { featureType: "poi.business", elementType: "labels.text.fill", stylers: [{ color: "#9a6b3c" }] },
+          { featureType: "road", elementType: "geometry.stroke", stylers: [{ color: "#DDE1DC" }] },
+          { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#FFFFFF" }] },
+          { featureType: "poi.business", elementType: "labels.text.fill", stylers: [{ color: "#6C7A70" }] },
           { featureType: "poi.attraction", stylers: [{ visibility: "off" }] },
           { featureType: "transit", stylers: [{ visibility: "off" }] },
           { featureType: "road", elementType: "labels.icon", stylers: [{ visibility: "off" }] },
@@ -219,7 +219,7 @@ export default function GMap({ items, cands, selId, onSelect, onPropose, onPoi, 
         popup([r.name, t(`level.${r.level}.label` as never), trustText(trustOf(r), r.sources, r.verification, currentLang()), r.address || t("noAddress"), t("notice.confirm")]), () => selectRef.current(r.id));
     }
     for (const c of cands) {
-      add(c.gid, c.lat, c.lng, c.mentions > 0 ? "#e8751a" : "#a89888", c.gid === selId ? 12 : 8, "hollow",
+      add(c.gid, c.lat, c.lng, c.mentions > 0 ? "#582A5B" : "#7B5A7E", c.gid === selId ? 12 : 8, "hollow",
         candPopup(c, x => proposeRef.current(x)),
         () => selectRef.current(c.gid));
     }

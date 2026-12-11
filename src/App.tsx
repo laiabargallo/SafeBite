@@ -123,6 +123,22 @@ function Tags({ d, verification, lang, extra }: { d: Description; verification?:
 
 const Notice = () => <p className="notice"><Icon name="alert" size={14} />{t("notice.confirm")}</p>;
 
+type QuickKey = "all" | "verified" | "protocol" | "gf100";
+const QUICK: { k: QuickKey; label: Key }[] = [
+  { k: "all", label: "chip.all" }, { k: "verified", label: "chip.verified" }, { k: "protocol", label: "chip.protocol" }, { k: "gf100", label: "chip.gf100" },
+];
+
+/** Tarjeta compacta del carrusel inferior (móvil): un toque la selecciona; otro toque abre la ficha. */
+function RailCard({ id, sel, cls, name, meta, tags, thumb, onPick }: { id: string; sel: boolean; cls: string; name: string; meta: string; tags: React.ReactNode; thumb: React.ReactNode; onPick: (id: string, sel: boolean) => void }) {
+  return (
+    <article data-rk={id} className={`rcard ${cls}${sel ? " on" : ""}`} onClick={() => onPick(id, sel)}>
+      {thumb}
+      <div className="rbody"><p className="rk">{meta}</p><h3>{name}</h3>{tags}</div>
+      <span className="ropen" aria-hidden="true"><Icon name="chevron" size={18} /></span>
+    </article>
+  );
+}
+
 const TRUST_FILTERS: TrustFilter[] = ["all", "verified", "declared", "reviews", "insufficient"];
 
 export default function App() {
@@ -166,6 +182,9 @@ export default function App() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [pendingN, setPendingN] = useState(0);
   const [prefill, setPrefill] = useState<Proposal>();
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const railRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // ¿Hay una versión más nueva publicada? Se comprueba al abrir y al volver a la pestaña.
@@ -264,6 +283,12 @@ export default function App() {
   const goCity = (c: { lat: number; lng: number }) => { mapRef.current?.setView(c.lat, c.lng, 13); void load(c.lat, c.lng, false, 5000); };
 
   // En el móvil, al elegir un sitio de la lista se pasa al mapa para ver dónde está.
+  useEffect(() => {
+    // el carrusel sigue a la selección (pin o tarjeta)
+    if (!selId) return;
+    const rail = railRef.current, card = rail?.querySelector<HTMLElement>(`[data-rk="${CSS.escape(selId)}"]`);
+    if (rail && card) rail.scrollTo({ left: card.offsetLeft - (rail.clientWidth - card.offsetWidth) / 2, behavior: "smooth" });
+  }, [selId]);
   const pick = (id: string) => { setSelId(id); if (window.matchMedia("(max-width: 799px)").matches) setView("map"); };
 
   // La lista se desplaza sola hasta el sitio elegido (en el mapa o en la lista) para saber cuál es.
@@ -367,6 +392,10 @@ export default function App() {
     [items, cands, signals],
   );
   const filters = useMemo(() => ({ minLevel, trust: trustFilter, google: googleFilter }), [minLevel, trustFilter, googleFilter]);
+  const quick: QuickKey | "" = googleFilter !== "all" ? "" : trustFilter === "verified" && minLevel === 0 ? "verified" : trustFilter === "all" && minLevel === 2 ? "protocol" : trustFilter === "all" && minLevel === 3 ? "gf100" : trustFilter === "all" && minLevel === 0 ? "all" : "";
+  const activeFilterN = (minLevel > 0 ? 1 : 0) + (trustFilter !== "all" ? 1 : 0) + (googleFilter !== "all" ? 1 : 0);
+  const applyQuick = (k: QuickKey) => { setGoogleFilter("all"); setMinLevel(k === "protocol" ? 2 : k === "gf100" ? 3 : 0); setTrustFilter(k === "verified" ? "verified" : "all"); };
+  const onRail = (id: string, sel: boolean) => { if (sel) setView("list"); else setSelId(id); };
   // Contadores y filas visibles usan SIEMPRE matchesFilters: lo que dice el número es lo que se ve.
   const levelCounts = useMemo(() => countByLevel(rows, filters), [rows, filters]);
   const trustCounts = useMemo(() => countByTrust(rows, filters), [rows, filters]);
@@ -520,58 +549,30 @@ export default function App() {
           <button onClick={() => { const u = new URL(location.href); u.searchParams.set("v", String(Date.now())); location.replace(u.toString()); }}>{t("update.btn")}</button>
         </div>
       )}
-      <header className="topbar">
-        <div className="brand"><Logo size={30} /><span className="wordmark">Glu<b>Here</b></span><small>{t("app.subtitle")}</small></div>
-        <form className="searchform" onSubmit={searchName}>
-          <label className="searchbox">
-            <Icon name="search" size={18} />
-            <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} onBlur={() => setTimeout(() => setSugg([]), 150)} />
-          </label>
-          {sugg.length > 0 && (
-            <ul className="suggest">
-              {sugg.map(sg => <li key={sg.id}><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSuggestion(sg)}><Icon name="pin" size={16} />{sg.text}</button></li>)}
-            </ul>
-          )}
-        </form>
-        <div className="topright">
-          <select className="lang" aria-label={t("lang.label")} value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
-            {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
-          </select>
-          {admin && <button className="btn ghost" onClick={() => setAdminOpen(true)}><Icon name="shield" size={16} /><span>Moderar</span>{pendingN > 0 && <span className="badge-n">{pendingN}</span>}</button>}
-          {cloudEnabled && (user
-            ? <button className="btn ghost" title={user.email ?? ""} onClick={() => signOut()}>{t("login.signout")}</button>
-            : <button className="btn ghost" onClick={() => { setLoginMsg(undefined); setLoginOpen(true); }}>{t("signin")}</button>)}
-          <button className="btn add" onClick={() => void openAdd()}><Icon name="plus" size={16} /><span>{t("add")}</span></button>
-        </div>
-      </header>
-      <div className="toolbar">
-        <div className="seg" role="group" aria-label={t("filter.levelLabel")}>
-          {([0, 1, 2, 3] as SafetyLevel[]).map(l => (
-            <button key={l} className={minLevel === l ? "on" : ""} onClick={() => setMinLevel(l)}>
-              {t(l === 0 ? "filter.all" : l === 1 ? "filter.options" : l === 2 ? "filter.protocol" : "filter.gf100")}<b>{levelCounts[l]}</b>
-            </button>
-          ))}
-        </div>
-        {googleEnabled && (
-          <div className="seg googleseg" role="group" aria-label={t("filter.googleLabel")}>
-            {(["all", "mentions", "none"] as GoogleFilter[]).map(k => (
-              <button key={k} className={googleFilter === k ? "on" : ""} onClick={() => setGoogleFilter(k)}>
-                {t(`googlef.${k}` as Key)}<b>{googleCounts[k]}</b>
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="seg trustseg" role="group" aria-label={t("filter.trustLabel")}>
-          {TRUST_FILTERS.map(k => (
-            <button key={k} className={trustFilter === k ? "on" : ""} onClick={() => setTrustFilter(k)}>
-              {t(`trustf.${k}` as Key)}<b>{trustCounts[k]}</b>
-            </button>
-          ))}
-        </div>
-      </div>
-      <div className="hint"><Icon name="alert" size={13} />{t("notice.confirm")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></div>
       <main className={"v-" + view}>
+        <aside className="panel">
+          <header className="gh-head">
+            <div className="brand"><Logo size={30} /><span className="wordmark">Glu<b>Here</b></span></div>
+            <form className="searchform" onSubmit={searchName}>
+              <label className="searchbox">
+                <Icon name="search" size={18} />
+                <input type="search" placeholder={t("searchPlaceholder")} value={query} onChange={e => setQuery(e.target.value)} onBlur={() => setTimeout(() => setSugg([]), 150)} />
+              </label>
+              <button type="button" className="fbtn" aria-haspopup="dialog" aria-label={t("filters.title")} onClick={() => setFiltersOpen(true)}>
+                <Icon name="sliders" size={20} />{activeFilterN > 0 && <b>{activeFilterN}</b>}
+              </button>
+              {sugg.length > 0 && (
+                <ul className="suggest">
+                  {sugg.map(sg => <li key={sg.id}><button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pickSuggestion(sg)}><Icon name="pin" size={16} />{sg.text}</button></li>)}
+                </ul>
+              )}
+            </form>
+          </header>
+          <div className="chips" role="group" aria-label={t("filters.title")}>
+            {QUICK.map(q => <button key={q.k} aria-pressed={quick === q.k} onClick={() => applyQuick(q.k)}>{q.k === "verified" && <Icon name="shield" size={15} />}{t(q.label)}</button>)}
+          </div>
         <section className="list">
+          <p className="hint"><Icon name="alert" size={13} />{t("notice.confirm")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></p>
           <div className="list-head">
             <span className="status">{status.k === "status.start" ? "" : t(status.k, status.v)}</span>
             <button className="linkbtn" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
@@ -585,7 +586,7 @@ export default function App() {
                 const sel = selId === "h" + h.gid;
                 const pf = proposalFrom(h, lang);
                 return (
-                  <div key={h.gid} data-key={"h" + h.gid} className={"card" + (sel ? " sel" : "")} onClick={() => pick("h" + h.gid)}>
+                  <div key={h.gid} data-key={"h" + h.gid} className={"card cand" + (sel ? " sel" : "")} onClick={() => pick("h" + h.gid)}>
                     <div className="card-main">
                       <div className="card-body">
                         <h3>{h.name}</h3>
@@ -616,7 +617,7 @@ export default function App() {
                 const sel = selId === c.gid;
                 const pf = proposalFrom(c, lang);
                 return (
-                  <div key={c.gid} data-key={c.gid} className={"card" + (sel ? " sel" : "")} onClick={() => pick(c.gid)}>
+                  <div key={c.gid} data-key={c.gid} className={"card cand" + (sel ? " sel" : "")} onClick={() => pick(c.gid)}>
                     <div className="card-main">
                       <div className="card-body">
                         <h3>{c.name}</h3>
@@ -665,10 +666,7 @@ export default function App() {
               <p className="hero-text">{t("hero.text")}</p>
               <div className="hero-cta">
                 <button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button>
-                <span className="hand" aria-hidden="true">
-                  <svg width="34" height="22" viewBox="0 0 34 22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M32 12C24 3 12 4 4 10M4 10l7-6M4 10l8 4" /></svg>
-                  {t("hero.note")}
-                </span>
+
               </div>
               <p className="hero-try">{t("hero.try")}</p>
               <div className="city-row">
@@ -681,7 +679,7 @@ export default function App() {
           {filtered.map(r => {
             const sel = r.id === selId;
             return (
-              <div key={r.id} data-key={r.id} className={"card" + (sel ? " sel" : "")} onClick={() => pick(r.id)}>
+              <div key={r.id} data-key={r.id} className={"card lv" + r.level + (sel ? " sel" : "")} onClick={() => pick(r.id)}>
                 <div className="card-main">
                   <div className="card-body">
                     <h3>{r.name}{r.verification && <span className="verified" title={t("trustf.verified")}><Icon name="shield" size={15} /></span>}</h3>
@@ -712,6 +710,7 @@ export default function App() {
           })}
           <div className="build">v{__BUILD__}</div>
         </section>
+        </aside>
         <section className="map">
           {useGoogleMap ? (
             <>
@@ -733,12 +732,76 @@ export default function App() {
             </MapContainer>
           )}
           <div className="map-top"><button className={"float-btn" + (moved ? " alert" : "")} disabled={loading} onClick={searchHere}><Icon name="search" size={16} />{t("searchHere")}</button></div>
+          <div className="rail" ref={railRef} role="group" aria-label={t("view.list")}>
+            {filtered.map(r => <RailCard key={r.id} id={r.id} sel={r.id === selId} cls={"lv" + r.level} name={r.name} meta={[r.cuisine, r.city].filter(Boolean).join(" · ")} onPick={onRail}
+              tags={<Tags d={describe(r, signals[r.id])} verification={r.verification} lang={lang} />} thumb={<Thumb photo={photos[r.id] ?? undefined} name={r.name} color={LEVEL_COLOR[r.level]} />} />)}
+            {shownCands.map(c => <RailCard key={c.gid} id={c.gid} sel={c.gid === selId} cls="cand" name={c.name} meta={[proposalFrom(c, lang).address, proposalFrom(c, lang).city].filter(Boolean).join(", ")} onPick={onRail}
+              tags={<Tags d={describeCand(c)} lang={lang} />} thumb={<Thumb photo={c.photo} name={c.name} color={LEVEL_COLOR[0]} />} />)}
+          </div>
           <button className="locate" aria-label={t("nearMe")} title={t("nearMe")} disabled={loading} onClick={nearMe}><Icon name="locate" size={20} /></button>
         </section>
       </main>
-      <button className="btn view-toggle" onClick={() => setView(v => (v === "map" ? "list" : "map"))}>
-        <Icon name={view === "map" ? "list" : "map"} size={16} />{view === "map" ? `${t("view.list")} · ${filtered.length + shownCands.length}` : t("view.map")}
-      </button>
+      <nav className="dock" aria-label={t("app.subtitle")}>
+        <button className="dock-map" aria-current={view === "map" ? "page" : undefined} onClick={() => setView("map")}><Icon name="map" size={22} /><span>{t("view.map")}</span></button>
+        <button className="dock-list" aria-current={view === "list" ? "page" : undefined} onClick={() => setView("list")}><Icon name="list" size={22} /><span>{t("view.list")} · {filtered.length + shownCands.length}</span></button>
+        <button onClick={() => void openAdd()}><Icon name="plus" size={22} /><span>{t("add")}</span></button>
+        <button onClick={() => setProfileOpen(true)}><Icon name="user" size={22} /><span>{t("profile")}</span></button>
+      </nav>
+
+
+
+      {filtersOpen && (
+        <dialog className="sheet" ref={openModal} onClose={() => setFiltersOpen(false)}>
+          <div className="sheet-head"><h3>{t("filters.title")}</h3><button className="icb" aria-label={t("close")} onClick={() => setFiltersOpen(false)}><Icon name="close" size={22} /></button></div>
+<div className="seggroups">
+        <div className="seg" role="group" aria-label={t("filter.levelLabel")}>
+          {([0, 1, 2, 3] as SafetyLevel[]).map(l => (
+            <button key={l} className={minLevel === l ? "on" : ""} onClick={() => setMinLevel(l)}>
+              {t(l === 0 ? "filter.all" : l === 1 ? "filter.options" : l === 2 ? "filter.protocol" : "filter.gf100")}<b>{levelCounts[l]}</b>
+            </button>
+          ))}
+        </div>
+        {googleEnabled && (
+          <div className="seg googleseg" role="group" aria-label={t("filter.googleLabel")}>
+            {(["all", "mentions", "none"] as GoogleFilter[]).map(k => (
+              <button key={k} className={googleFilter === k ? "on" : ""} onClick={() => setGoogleFilter(k)}>
+                {t(`googlef.${k}` as Key)}<b>{googleCounts[k]}</b>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="seg trustseg" role="group" aria-label={t("filter.trustLabel")}>
+          {TRUST_FILTERS.map(k => (
+            <button key={k} className={trustFilter === k ? "on" : ""} onClick={() => setTrustFilter(k)}>
+              {t(`trustf.${k}` as Key)}<b>{trustCounts[k]}</b>
+            </button>
+          ))}
+        </div>
+      </div>
+          <div className="sheet-foot">
+            <button className="secondary" onClick={() => { setMinLevel(0); setTrustFilter("all"); setGoogleFilter("all"); }}>{t("filters.clear")}</button>
+            <button className="primary" onClick={() => setFiltersOpen(false)}>{t("filters.show", { n: filtered.length + shownCands.length })}</button>
+          </div>
+        </dialog>
+      )}
+
+      {profileOpen && (
+        <dialog className="sheet" ref={openModal} onClose={() => setProfileOpen(false)}>
+          <div className="sheet-head"><h3>{t("profile")}</h3><button className="icb" aria-label={t("close")} onClick={() => setProfileOpen(false)}><Icon name="close" size={22} /></button></div>
+          <label className="lbl">{t("lang.label")}
+            <select className="lang" value={lang} onChange={e => setLang(e.target.value as typeof lang)}>
+              {LANGS.map(l => <option key={l.code} value={l.code}>{l.name}</option>)}
+            </select>
+          </label>
+          <div className="profile-actions">
+            {admin && <button className="secondary" onClick={() => { setProfileOpen(false); setAdminOpen(true); }}><Icon name="shield" size={16} /> Moderar{pendingN > 0 && <span className="badge-n">{pendingN}</span>}</button>}
+            {cloudEnabled && (user
+              ? <button className="secondary" title={user.email ?? ""} onClick={() => { signOut(); setProfileOpen(false); }}>{t("login.signout")}</button>
+              : <button className="primary" onClick={() => { setProfileOpen(false); setLoginMsg(undefined); setLoginOpen(true); }}>{t("signin")}</button>)}
+          </div>
+          <p className="muted"><a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a> · v{__BUILD__}</p>
+        </dialog>
+      )}
 
       {adminOpen && admin && <Admin onClose={() => setAdminOpen(false)} onChanged={() => { void reloadCloud(); void refreshAdmin(); }} />}
 

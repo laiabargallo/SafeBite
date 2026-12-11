@@ -16,6 +16,8 @@ const P: Record<string, string> = {
   star: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8L12 3.5z",
   pin: "M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 1 1 13 0c0 5.4-6.5 11-6.5 11zm0-8.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
   chevron: "m9 6 6 6-6 6",
+  user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 9c0-3.9 3.1-7 7-7s7 3.1 7 7",
+  sliders: "M4 7h9m4 0h3M4 17h3m4 0h9M15 4v6M9 14v6",
 };
 
 export function Icon({ name, size = 18, className }: { name: keyof typeof P; size?: number; className?: string }) {
