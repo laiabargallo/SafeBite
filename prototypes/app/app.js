@@ -7,9 +7,9 @@ import { PHOTO_FILES } from "./photos.js";
 
 const qs = new URLSearchParams(location.search);
 // Color de marca (única variable de color del sistema). Todos verificados AA con blanco y con gris 50. ?brand=blue|orange|teal|violet
-export const BRANDS = { blue: ["#1F5BFF", "#1747CC", "Azul"], orange: ["#C2410C", "#9A3412", "Naranja"], teal: ["#0E7C86", "#0B6169", "Turquesa"], violet: ["#6B3FE0", "#5430B8", "Violeta"] };
+import { BRANDS } from "./brands.js";
 const brandKey = BRANDS[qs.get("brand")] ? qs.get("brand") : "blue";
-document.documentElement.style.setProperty("--brand", BRANDS[brandKey][0]); document.documentElement.style.setProperty("--brand-d", BRANDS[brandKey][1]);
+{ const [f, d, on, ink] = BRANDS[brandKey], st = document.documentElement.style; st.setProperty("--brand", f); st.setProperty("--brand-d", d); st.setProperty("--on-brand", on); st.setProperty("--brand-ink", ink); }
 const SCREENS = ["explore", "detail", "favorites", "propose", "report", "profile", "login", "register", "onboarding", "admin"];
 const state = {
   screen: SCREENS.includes(qs.get("screen")) ? qs.get("screen") : "explore", prev: "explore", id: qs.get("id") || "r1",
@@ -213,7 +213,7 @@ function protobar() {
     <label>${T("proto.go")}<select data-sel="screen">${SCREENS.map(s => `<option value="${s}" ${s === state.screen ? "selected" : ""}>${T("scr." + s)}</option>`).join("")}</select></label>
     <label>${T("proto.states")}<select data-sel="mode">${["normal", "loading", "empty", "error"].map(m => `<option value="${m}" ${m === state.mode ? "selected" : ""}>${T("proto." + m)}</option>`).join("")}</select></label>
     <label>${T("profile.lang")}<select data-sel="lang">${LANGS.map(([c, n]) => `<option value="${c}" ${c === state.lang ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-    <label>Color<select data-sel="brand">${Object.entries(BRANDS).map(([k, v]) => `<option value="${k}" ${k === brandKey ? "selected" : ""}>${v[2]}</option>`).join("")}</select></label></div>`;
+    <label>Color<select data-sel="brand">${Object.entries(BRANDS).map(([k, v]) => `<option value="${k}" ${k === brandKey ? "selected" : ""}>${v[4]}</option>`).join("")}</select></label></div>`;
 }
 const isMapScreen = () => state.screen === "explore" || state.screen === "detail";
 function render() {

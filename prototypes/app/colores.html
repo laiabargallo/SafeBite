@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SafeBite · comparador de color de marca</title>
+<style>@font-face{font-family:Geist;src:url(fonts/geist-latin-wght-normal.woff2) format("woff2");font-weight:100 900}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 Geist,system-ui,sans-serif;background:#F4F6F9;color:#0E1726}
+header{padding:24px 24px 8px;max-width:1500px;margin:auto}h1{font-size:28px;margin:0 0 4px;letter-spacing:-.03em}p{margin:0;color:#3C4757}
+main{max-width:1500px;margin:auto;padding:16px 24px 40px;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:24px}
+figure{margin:0}.f{width:215px;height:466px;overflow:hidden;border-radius:14px;background:#fff;box-shadow:0 1px 2px rgba(14,23,38,.08),0 6px 20px rgba(14,23,38,.1)}iframe{width:390px;height:844px;border:0;transform:scale(.55);transform-origin:0 0}
+figcaption{display:flex;gap:10px;align-items:center;margin-top:10px;font-weight:600}i{width:16px;height:16px;border-radius:50%;display:inline-block}a{color:inherit;font-weight:500;font-size:14px;margin-left:auto}</style></head>
+<body><header><h1>Color de marca · comparador</h1><p>Mismo diseño, solo cambia el color. Datos y mapa simulados.</p></header><main id="m"></main>
+<script type="module">import { BRANDS } from "./brands.js";const m=document.getElementById("m");
+for(const [k,v] of Object.entries(BRANDS)) m.insertAdjacentHTML("beforeend",`<figure><div class="f"><iframe title="${v[4]}" src="index.html?bar=0&brand=${k}"></iframe></div><figcaption><i style="background:${v[0]}"></i>${v[4]}<a href="index.html?brand=${k}">abrir</a></figcaption></figure>`);</script></body></html>
