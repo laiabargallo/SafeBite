@@ -292,7 +292,7 @@ main { position: relative; flex: 1; min-height: 0; overflow: hidden; display: bl
 .plain { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; letter-spacing: inherit; }
 .m-only { display: inline; } .d-only { display: none; }
 .k { margin: 0; font: 700 .7rem var(--body); letter-spacing: .09em; text-transform: uppercase; opacity: .88; }
-.k span { font-variant-numeric: tabular-nums; opacity: .7; margin-right: 10px; }
+.k span { font-variant-numeric: tabular-nums; opacity: .92; margin-right: 10px; }
 .safe { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 6px 0 0; font-size: .8rem; line-height: 1.35; }
 .safe i { font-style: normal; opacity: .55; } .safe b { font-weight: 700; }
 .safe .ok, .safe .warn, .safe .none { display: inline-flex; align-items: center; gap: 6px; }
