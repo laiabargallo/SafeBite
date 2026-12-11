@@ -401,7 +401,7 @@ main.v-list .panel { display: none; }
   main.v-map .panel .fbtn { display: none; }
   main.v-map .rail { display: flex; position: absolute; z-index: 1100; left: 0; right: 0; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 70px); gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 6px 14px; scroll-padding: 0 14px; scrollbar-width: none; overscroll-behavior-x: contain; }
   main.v-map .rail::-webkit-scrollbar { display: none; }
-  main.v-map .locate { bottom: 236px; } main.v-map .map-top { top: 168px; }
+  main.v-map .locate { bottom: 236px; } main.v-map .map-top { top: 226px; }
   .explore .searchform .fbtn { display: none; }
   .dock.hide-m { display: none; }
   .dock button { min-width: 62px; }
@@ -492,3 +492,16 @@ dialog select:focus-visible, dialog input:focus-visible, dialog textarea:focus-v
 .ph-cap { position: absolute; left: 14px; bottom: 14px; font: 600 .72rem var(--body); background: rgba(22,27,34,.72); color: #fff; padding: 4px 10px; border-radius: 999px; }
 
 @media (min-width: 800px) { .ph-cap { left: auto; right: 16px; } }
+@media (min-width: 800px) {
+  .cover { min-height: 100dvh; }
+  .cover-art { top: 130px; bottom: 100px; }
+  .ph-cap { bottom: 16px; }
+}
+.cover-arch { box-shadow: 0 24px 60px -20px rgba(22,27,34,.35), 0 0 0 1px rgba(22,27,34,.08); }
+
+.city-row.scroll { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 6px; position: relative; z-index: 3; }
+.city-row.scroll::-webkit-scrollbar { display: none; }
+.city-row.scroll .city { flex: none; background: #fff; box-shadow: 0 1px 6px rgba(22,27,34,.12); }
+@media (min-width: 800px) { .panel .city-row.scroll { flex-wrap: wrap; overflow: visible; padding: 2px 16px 10px; } .panel .city-row.scroll .city { background: var(--surface-2); box-shadow: none; } }
+.city.near { display: inline-flex; align-items: center; gap: 6px; background: var(--forest) !important; color: #fff; box-shadow: none !important; }
+.explore.empty .cover .list-head { display: none; }
