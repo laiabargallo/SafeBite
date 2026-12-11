@@ -1,3 +1,4 @@
+import { uuid } from "./uuid";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, useMap } from "react-leaflet";
 import L from "leaflet";
@@ -137,7 +138,7 @@ export default function App() {
   const [hits, setHits] = useState<{ q: string; list: SearchHit[] }>();
   const [nameBusy, setNameBusy] = useState(false);
   const [sugg, setSugg] = useState<{ id: string; text: string }[]>([]);
-  const sessionTok = useRef(crypto.randomUUID());
+  const sessionTok = useRef(uuid());
   const [view, setView] = useState<"map" | "list">("list");
   const [admin, setAdmin] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
@@ -280,7 +281,7 @@ export default function App() {
   // Clic en un negocio cualquiera del mapa: sale su ficha con el botón de proponer
   async function poiClick(placeId: string) {
     try {
-      const hit = await placeById(placeId, crypto.randomUUID(), lang);
+      const hit = await placeById(placeId, uuid(), lang);
       if (!hit) return;
       setHits({ q: hit.name, list: [hit] });
       setSelId("h" + hit.gid);
@@ -326,7 +327,7 @@ export default function App() {
     setHits(undefined);
     try {
       const hit = await placeById(sg.id, sessionTok.current, lang);
-      sessionTok.current = crypto.randomUUID(); // la sesión termina al elegir
+      sessionTok.current = uuid(); // la sesión termina al elegir
       if (hit) showHits(sg.text, [hit]);
     } catch (err) {
       setDiscErr(googleErrorKey(err));
@@ -477,7 +478,7 @@ export default function App() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const r: Restaurant = {
-      id: crypto.randomUUID(),
+      id: uuid(),
       name: String(f.get("name")),
       city: String(f.get("city")),
       address: String(f.get("address")),
