@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GluHere · Propuestas de logo</title>
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url(../shared/fonts/bricolage-grotesque.woff2) format("woff2");font-weight:200 800}
+@font-face{font-family:"DM Sans";src:url(../shared/fonts/dm-sans.woff2) format("woff2");font-weight:100 1000}
+:root{--paper:#F5F6F3;--ink:#161B22;--forest:#1D4A38;--cobalt:#2441A8;--teal:#0B5A66;--plum:#582A5B}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 "DM Sans",sans-serif}
+header{padding:40px 5vw 8px}h1{font:800 clamp(2rem,5vw,3.4rem)/1 "Bricolage Grotesque";letter-spacing:-.04em;margin:0 0 8px}
+header p{margin:0;color:#4a5560;max-width:60ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:22px;padding:28px 5vw 60px}
+.card{background:#fff;border-radius:28px;overflow:hidden;box-shadow:0 1px 0 #0001}
+.big{display:grid;place-items:center;height:260px;background:var(--paper)}
+.big svg{width:150px;height:150px}
+.name{padding:16px 22px 4px;font:700 1.15rem "Bricolage Grotesque"}.name small{font:400 .9rem "DM Sans";color:#4a5560;display:block;margin-top:2px}
+.row{display:flex;gap:10px;align-items:center;padding:14px 22px 22px;flex-wrap:wrap}
+.lock{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:18px}
+.lock svg{width:34px;height:34px}.lock b{font:800 1.6rem/1 "Bricolage Grotesque";letter-spacing:-.04em}
+.on-paper{background:var(--paper);color:var(--ink)}.on-forest{background:var(--forest);color:#fff}.on-ink{background:var(--ink);color:#fff}
+.app{width:64px;height:64px;border-radius:16px;display:grid;place-items:center}.app svg{width:42px;height:42px}
+.s32{width:32px;height:32px}.s16{width:16px;height:16px}
+</style></head><body>
+<header><h1>Logo GluHere</h1><p>Cinco propuestas sobre la misma idea: el <b>arco</b> (la ventana del mercado, ya presente en las tarjetas de la app) y el <b>✓</b> de «verificado». Cada una se ve grande, con el nombre, como icono de app y a 32 / 16 px (favicon). Colores: verde bosque, tinta y papel de la paleta.</p></header>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<!-- A · Arco con check recortado -->
+<symbol id="A" viewBox="0 0 64 64"><path fill="currentColor" fill-rule="evenodd" d="M10 52a6 6 0 0 0 6 6h32a6 6 0 0 0 6-6V28a22 22 0 0 0-44 0zM21 36l8 8 15-17-3.6-3.2L28.8 37.6l-4.3-4.3z"/></symbol>
+<!-- B · Pin con arco -->
+<symbol id="B" viewBox="0 0 64 64"><path fill="currentColor" fill-rule="evenodd" d="M32 3C18.7 3 9 12.6 9 25c0 15 23 36 23 36s23-21 23-36C55 12.6 45.3 3 32 3zM20 23c0-7 5-12 12-12s12 5 12 12v11H20zM25 24l5 5 9-10.5-2.4-2.1-6.9 8-2.7-2.7z"/></symbol>
+<!-- C · G con el trazo del check saliendo -->
+<symbol id="C" viewBox="0 0 64 64"><path d="M52 21A22 22 0 1 0 54 34" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/><path d="M25 33l8 8 20-23" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<!-- D · Plato -->
+<symbol id="D" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="currentColor"/><circle cx="32" cy="32" r="21" fill="none" stroke="var(--cut,#fff)" stroke-width="2.4" opacity=".55"/><path d="M21 33l8 8 15-17" fill="none" stroke="var(--cut,#fff)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<!-- E · Doble arco + punto «aquí» -->
+<symbol id="E" viewBox="0 0 64 64"><path d="M12 58V30C12 17.6 21 8 32 8s20 9.600 20 22v28" fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round"/><path d="M24 58V33c0-5 3.6-9 8-9s8 4 8 9v25" fill="none" stroke="currentColor" stroke-width="5"/><circle cx="32" cy="45" r="4.6" fill="currentColor"/></symbol>
+</defs></svg>
+
+<main class="grid" id="g"></main>
+<script>
+const L=[
+["A","Arco verificado","El arco de las tarjetas con el ✓ recortado: sello sólido, legible a 16 px."],
+["B","Pin de ruta","Marcador de mapa cuyo interior es el arco con ✓: dice «lugar» y «seguro» a la vez."],
+["C","G con visto bueno","La G de GluHere cuyo trazo de salida es el ✓. Monograma, más editorial."],
+["D","Plato","Un plato visto desde arriba con ✓: el más literal y amable, menos propio."],
+["E","Puerta «aquí»","Doble arco (puerta del local) con un punto: «aquí». Sin ✓ explícito, más sutil."]];
+const g=document.getElementById("g");
+for(const [id,t,d] of L){
+ const u=(c,cls="")=>`<svg class="${cls}" style="color:${c};--cut:${c==='#fff'?'#1D4A38':'#fff'}"><use href="#${id}"/></svg>`;
+ const lock=(cls,c)=>`<div class="lock ${cls}">${u(c)}<b>GluHere</b></div>`;
+ g.insertAdjacentHTML("beforeend",`<article class="card"><div class="big">${u('#1D4A38')}</div>
+ <div class="name">${id} · ${t}<small>${d}</small></div>
+ <div class="row">${lock('on-paper','#1D4A38')}${lock('on-forest','#fff')}${lock('on-ink','#fff')}</div>
+ <div class="row"><div class="app" style="background:#1D4A38">${u('#fff')}</div><div class="app" style="background:#F5F6F3;border:1px solid #0002">${u('#1D4A38')}</div><div class="app" style="background:#2441A8">${u('#fff')}</div>
+ <span style="margin-left:8px">${u('#1D4A38','s32')}</span><span>${u('#1D4A38','s16')}</span></div></article>`);
+}
+</script></body></html>
