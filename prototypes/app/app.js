@@ -6,6 +6,10 @@ import { IC } from "./icons.js";
 import { PHOTO_FILES } from "./photos.js";
 
 const qs = new URLSearchParams(location.search);
+// Color de marca (única variable de color del sistema). Todos verificados AA con blanco y con gris 50. ?brand=blue|orange|teal|violet
+export const BRANDS = { blue: ["#1F5BFF", "#1747CC", "Azul"], orange: ["#C2410C", "#9A3412", "Naranja"], teal: ["#0E7C86", "#0B6169", "Turquesa"], violet: ["#6B3FE0", "#5430B8", "Violeta"] };
+const brandKey = BRANDS[qs.get("brand")] ? qs.get("brand") : "blue";
+document.documentElement.style.setProperty("--brand", BRANDS[brandKey][0]); document.documentElement.style.setProperty("--brand-d", BRANDS[brandKey][1]);
 const SCREENS = ["explore", "detail", "favorites", "propose", "report", "profile", "login", "register", "onboarding", "admin"];
 const state = {
   screen: SCREENS.includes(qs.get("screen")) ? qs.get("screen") : "explore", prev: "explore", id: qs.get("id") || "r1",
@@ -208,7 +212,8 @@ function protobar() {
   return `<div class="protobar" role="region" aria-label="prototype"><span><b>safebite</b> · ${T("proto.sim")}</span>
     <label>${T("proto.go")}<select data-sel="screen">${SCREENS.map(s => `<option value="${s}" ${s === state.screen ? "selected" : ""}>${T("scr." + s)}</option>`).join("")}</select></label>
     <label>${T("proto.states")}<select data-sel="mode">${["normal", "loading", "empty", "error"].map(m => `<option value="${m}" ${m === state.mode ? "selected" : ""}>${T("proto." + m)}</option>`).join("")}</select></label>
-    <label>${T("profile.lang")}<select data-sel="lang">${LANGS.map(([c, n]) => `<option value="${c}" ${c === state.lang ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>`;
+    <label>${T("profile.lang")}<select data-sel="lang">${LANGS.map(([c, n]) => `<option value="${c}" ${c === state.lang ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+    <label>Color<select data-sel="brand">${Object.entries(BRANDS).map(([k, v]) => `<option value="${k}" ${k === brandKey ? "selected" : ""}>${v[2]}</option>`).join("")}</select></label></div>`;
 }
 const isMapScreen = () => state.screen === "explore" || state.screen === "detail";
 function render() {
@@ -298,6 +303,7 @@ document.addEventListener("change", e => {
   if (e.target.dataset?.act === "set-dist") return render();
   const s = e.target.dataset?.sel; if (!s) return;
   if (s === "lang") { state.lang = e.target.value; return render(); } if (s === "mode") { state.mode = e.target.value; return render(); } if (s === "screen") return go(e.target.value);
+  if (s === "brand") { const u = new URL(location.href); u.searchParams.set("brand", e.target.value); location.href = u; }
 });
 document.addEventListener("focusin", e => { if (e.target.id === "q" && !state.suggest) { state.suggest = true; const u = document.querySelector(".suggest"); if (u) { u.hidden = false; u.innerHTML = suggestInner(); } } });
 document.addEventListener("submit", e => { e.preventDefault(); const f = e.target.dataset.form; if (f === "search") { const c = CITIES.find(c => c.name.toLowerCase().includes(state.q.trim().toLowerCase())); state.suggest = false; if (c) { state.city = c.id; state.q = c.name; } return simulateLoad(); } state.sent = f; render(); });

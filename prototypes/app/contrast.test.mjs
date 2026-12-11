@@ -6,5 +6,8 @@ const PAIRS = [["ink", "bg", 4.5, "texto principal"], ["ink2", "bg", 4.5, "texto
   ["brand", "bg", 4.5, "azul de marca / verificado (texto)"], ["brand", "bg2", 4.5, "azul sobre gris (texto)"], ["white", "brand", 4.5, "botón principal y chip activo"], ["white", "brandD", 4.5, "pulsado"], ["danger", "bg", 4.5, "aviso/error (texto)"], ["danger", "bg2", 4.5, "aviso sobre gris"],
   ["white", "ink", 4.5, "etiqueta sobre oscuro"], ["edge", "bg", 3, "borde de control (no texto)"], ["brand", "bg", 3, "icono verificado"]];
 let fail = 0;
+for (const [k, [c, d]] of Object.entries({ blue: ["#1F5BFF", "#1747CC"], orange: ["#C2410C", "#9A3412"], teal: ["#0E7C86", "#0B6169"], violet: ["#6B3FE0", "#5430B8"] })) {
+  for (const [a, b, min, n] of [[c, "#FFFFFF", 4.5, "marca sobre blanco"], [c, "#F4F6F9", 4.5, "marca sobre gris 50"], ["#FFFFFF", c, 4.5, "blanco sobre marca"], ["#FFFFFF", d, 4.5, "blanco sobre marca pulsada"]]) { const r = ratio(a, b); if (r < min) { fail++; console.log(`FALLA ${k} · ${n} = ${r.toFixed(2)}`); } }
+}
 for (const [a, b, min, d] of PAIRS) { const r = ratio(C[a], C[b]); const ok = r >= min; if (!ok) fail++; if (!ok || process.argv.includes("-v")) console.log(`${ok ? "OK  " : "FALLA"} ${d}: ${a} sobre ${b} = ${r.toFixed(2)} (mín ${min})`); }
 console.log(fail ? `\n${fail} pares NO cumplen` : `Todos los pares cumplen WCAG AA (${PAIRS.length})`); process.exit(fail ? 1 : 0);
