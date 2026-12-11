@@ -483,3 +483,5 @@ main.v-list .panel { display: none; }
   .cover-art { top: 110px; bottom: 30px; }
   .cover-in > .searchform, .cover-in > .chips, .cover-in > .msgs { max-width: 560px; }
 }
+dialog select { width: 100%; font: inherit; padding: 11px 14px; border: 1.5px solid var(--line-2); border-radius: 14px; background: #fff; color: var(--ink); }
+dialog select:focus-visible, dialog input:focus-visible, dialog textarea:focus-visible { outline: 3px solid var(--cobalt); outline-offset: 2px; }
