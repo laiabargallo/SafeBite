@@ -689,6 +689,10 @@ export default function App() {
             </div>
               <div className="msgs">
               <p className="hint"><Icon name="alert" size={13} />{t("notice.confirm")} · <a href="./privacidad.html" target="_blank" rel="noreferrer">{t("privacy")}</a></p>
+              <div className="cover-start">
+                <button className="btn big" disabled={loading} onClick={nearMe}><Icon name="locate" size={18} />{t("nearMe")}</button>
+                <div className="city-row">{CITIES.map(c => <button key={c.name.en} className="city" disabled={loading} onClick={() => goCity(c)}>{c.name[lang]}</button>)}</div>
+              </div>
               <div className="list-head">
                 <span className="status">{status.k === "status.start" ? "" : t(status.k, status.v)}</span>
                 <button className="linkbtn" disabled={filtered.length === 0} onClick={copyList}>{t("copyList", { n: filtered.length })}</button>
