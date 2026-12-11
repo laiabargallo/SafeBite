@@ -45,12 +45,12 @@ function art(r, v = 0) {
   const px = 150 + R() * 100 + (v % 2 ? 40 : -20), py = 130 + R() * 40;
   let defs = "", bg = "", shapes = "";
   if (P.id === "A") {
-    bg = `<rect width="400" height="300" fill="${pick([k.peachSoft, k.sageSoft, k.honeySoft])}"/>`;
-    for (let i = 0; i < 5; i++) shapes += `<circle cx="${R() * 400}" cy="${R() * 300}" r="${30 + R() * 60}" fill="${pick([k.peach, k.sage, k.honey])}" opacity=".35"/>`;
+    bg = `<rect width="400" height="300" fill="${pick([k.peachSoft, k.skySoft, k.honeySoft, k.lilacSoft, k.roseSoft, k.sageSoft])}"/>`;
+    for (let i = 0; i < 5; i++) shapes += `<circle cx="${R() * 400}" cy="${R() * 300}" r="${30 + R() * 60}" fill="${pick([k.peach, k.sage, k.honey, k.sky, k.lilac, k.rose])}" opacity=".35"/>`;
     shapes += `<circle cx="${px}" cy="${py}" r="92" fill="#fff"/><circle cx="${px}" cy="${py}" r="70" fill="${k.surface2}"/>`;
-    for (let i = 0; i < 7; i++) shapes += `<circle cx="${px + (R() - .5) * 90}" cy="${py + (R() - .5) * 90}" r="${7 + R() * 12}" fill="${pick([k.peach, k.sage, k.honey])}"/>`;
+    for (let i = 0; i < 7; i++) shapes += `<circle cx="${px + (R() - .5) * 90}" cy="${py + (R() - .5) * 90}" r="${7 + R() * 12}" fill="${pick([k.peach, k.sage, k.honey, k.sky, k.lilac, k.rose])}"/>`;
   } else if (P.id === "B") {
-    const c1 = pick([k.sage, k.peach, k.honey]), c2 = pick([k.honeySoft, k.sageSoft, k.peachSoft]);
+    const c1 = pick([k.sky, k.peach, k.lilac, k.mint, k.rose, k.honey]), c2 = pick([k.honeySoft, k.skySoft, k.peachSoft, k.lilacSoft, k.roseSoft]);
     defs = `<linearGradient id="g${r.id}${v}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`;
     bg = `<rect width="400" height="300" fill="url(#g${r.id}${v})"/>`;
     for (let x = 0; x <= 400; x += 40) shapes += `<path d="M${x} 0V300" stroke="${k.ink}" stroke-opacity=".06"/>`;

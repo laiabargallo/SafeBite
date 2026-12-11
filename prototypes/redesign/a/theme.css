@@ -3,8 +3,8 @@
 :root{--f-head:"Bricolage Grotesque",Inter,system-ui,sans-serif;--w-head:650;
  --r-card:22px;--r-btn:999px;--r-search:999px;--r-field:16px;
  --sh-card:0 1px 2px rgba(41,46,44,.05),0 8px 24px rgba(41,46,44,.06);--sh-float:0 4px 24px rgba(41,46,44,.12);--sh-chip:0 1px 6px rgba(41,46,44,.12);
- --line2:#CDBFA9;--navon:#FBE5D6;--focus-soft:rgba(244,182,140,.55);
- --map-land:#EEE9DD;--map-water:#CFE0E3;--map-park:#D5E3D0;--map-road:#FCF9F4;--map-road2:#FFFFFF;--map-label:#5F6863}
+ --line2:#CDBFA9;--navon:#FFE3D3;--focus-soft:rgba(244,182,140,.55);
+ --map-land:#EEE9DD;--map-water:#B9DDF5;--map-park:#C9EBC3;--map-road:#FCF9F4;--map-road2:#FFFFFF;--map-label:#5F6863}
 .panel{border-radius:26px 26px 0 0;box-shadow:0 -6px 30px rgba(41,46,44,.14);transition:height .3s ease}
 .explore[data-sheet=peek] .panel{height:118px}
 .explore[data-sheet=half] .panel{height:52%}

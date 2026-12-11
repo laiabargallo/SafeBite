@@ -4,7 +4,7 @@
  --r-card:14px;--r-btn:12px;--r-search:14px;--r-field:12px;
  --sh-card:0 0 0 1px var(--line);--sh-float:0 0 0 1px rgba(41,46,44,.12),0 8px 24px rgba(41,46,44,.1);--sh-chip:0 0 0 1px var(--line);
  --line2:#BDC2B6;--navon:#E3E8DD;--focus-soft:rgba(41,46,44,.2);
- --map-land:#E9ECE3;--map-water:#C9DADF;--map-park:#CFDDC8;--map-road:#F8F6F0;--map-road2:#FFFFFF;--map-label:#5F6863;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+ --map-land:#E9ECE3;--map-water:#B5D8F3;--map-park:#CDEBC0;--map-road:#F8F6F0;--map-road2:#FFFFFF;--map-label:#5F6863;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
 .cmeta,.pcount small,.evk time,.srow small,.dtype,.fbody h3 output,.stats div{font-family:var(--mono);font-size:.78rem;letter-spacing:.02em}
 .srow small,.fbody h3{text-transform:uppercase;letter-spacing:.07em}
 .explore .mapcol{bottom:56%}

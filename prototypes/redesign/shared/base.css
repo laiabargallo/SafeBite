@@ -84,7 +84,7 @@ h1,h2,h3{font-family:var(--f-head,inherit);line-height:1.2;letter-spacing:-.01em
 .s-ic{color:var(--ink2);display:grid}.kbd{display:none}
 .suggest{list-style:none;padding:6px;background:var(--surface);border-radius:var(--r-card);box-shadow:var(--sh-float)}
 .suggest button{display:flex;gap:12px;align-items:center;width:100%;padding:12px;border-radius:12px;min-height:48px}
-.suggest button:hover{background:var(--surface2)}.suggest small{display:block;color:var(--mute);font-size:12.5px}
+.suggest small{display:block;color:var(--mute);font-size:12.5px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border-radius:999px;background:var(--surface);color:var(--ink);font-size:.9rem;font-weight:600;box-shadow:var(--sh-chip)}
@@ -238,3 +238,36 @@ input[type=range]{width:100%;accent-color:var(--ink);min-height:32px}
 .gnote{max-width:calc(100% - 24px)}
 .ph.nophoto svg{width:28px;height:28px}
 .list>.card{align-self:start;width:100%}
+
+/* ===== Pulido de interacción (criterios del skill emil-design-eng / mobile-native) ===== */
+:root{--ease-out:cubic-bezier(.23,1,.32,1);--ease-drawer:cubic-bezier(.32,.72,0,1)}
+html{-webkit-tap-highlight-color:transparent}
+html,body{overscroll-behavior:none}
+button,a,[role=button],.chip,.card{touch-action:manipulation}
+.btn,.chip,.vtoggle,.seg button,.fav,.iconbtn,.bottomnav button,.toptabs button{transition:transform .16s var(--ease-out),background-color .16s var(--ease-out),color .16s var(--ease-out)}
+.btn:active,.chip:active,.vtoggle:active,.seg button:active,.fav:active,.iconbtn:active,.bottomnav button:active{transform:scale(.97)}
+.card:has(.clink:active){transform:scale(.985)}
+.filters{transition:transform .3s var(--ease-drawer),visibility .3s}
+.panel{transition-timing-function:var(--ease-drawer)}
+@media(hover:hover) and (pointer:fine){
+  .suggest button:hover{background:var(--surface2)}
+  .card:hover{box-shadow:0 14px 34px rgba(41,46,44,.12)}
+  .chip:not([aria-pressed=true]):hover{background:var(--surface2)}
+}
+.pcount,.cnt,.seg b,.radio b,.stats b,.qtable td{font-variant-numeric:tabular-nums}
+.bottomnav button,.chip,.vtoggle,.fav,.btn{user-select:none;-webkit-user-select:none}
+
+/* ===== Color más alegre: acentos pastel extra (rellenos; el texto sigue siendo carbón) ===== */
+.lchip.l0{background:var(--sky-soft)}
+.pdot{background:var(--surface)}
+.pin.l1 .pdot{background:var(--honey)}.pin.l2 .pdot{background:var(--peach)}.pin.l3 .pdot{background:var(--sage)}.pin.l0 .pdot{background:var(--sky)}
+.pin.is-ver .pdot{background:var(--verified)}
+.onbart{background:var(--lilac)}.avatar{background:var(--rose)}
+.stats div:nth-child(1){background:var(--sky-soft)}.stats div:nth-child(2){background:var(--rose-soft)}.stats div:nth-child(3){background:var(--honey-soft)}
+.stats div{color:var(--ink)}
+.srow.lv.l0{background:var(--sky-soft)}
+.dtabs a:nth-child(5n+1){background:var(--honey-soft)}.dtabs a:nth-child(5n+2){background:var(--sky-soft)}.dtabs a:nth-child(5n+3){background:var(--rose-soft)}.dtabs a:nth-child(5n+4){background:var(--lilac-soft)}.dtabs a:nth-child(5n+5){background:var(--sage-soft)}
+.rvbox{background:var(--lilac-soft)}
+.bottomnav button[aria-current],.toptabs button[aria-current]{background:var(--navon)}
+.state svg{padding:12px;box-sizing:content-box;border-radius:50%;background:var(--lilac-soft);color:var(--ink)}
+.state.err svg{background:var(--danger-soft)}

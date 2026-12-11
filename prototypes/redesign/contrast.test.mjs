@@ -9,6 +9,7 @@ export const PAIRS = [
   ["ink2", "bg", 4.5, "texto secundario"], ["ink2", "surface", 4.5, "texto secundario en tarjeta"], ["mute", "bg", 4.5, "texto atenuado"], ["mute", "surface", 4.5, "texto atenuado en tarjeta"],
   ["primaryInk", "bg", 4.5, "enlaces"], ["primaryInk", "surface", 4.5, "enlaces en tarjeta"], ["onPrimary", "primary", 4.5, "botón principal"],
   ["ink", "peach", 4.5, "texto sobre melocotón"], ["ink", "sage", 4.5, "texto sobre salvia"], ["ink", "honey", 4.5, "texto sobre miel"],
+  ["ink", "sky", 4.5, "texto sobre azul"], ["ink", "lilac", 4.5, "texto sobre lila"], ["ink", "rose", 4.5, "texto sobre rosa"], ["ink", "skySoft", 4.5, "etiqueta azul"], ["ink", "lilacSoft", 4.5, "etiqueta lila"], ["ink", "roseSoft", 4.5, "etiqueta rosa"], ["ink", "mint", 4.5, "texto sobre menta"],
   ["sageInk", "sageSoft", 4.5, "etiqueta salvia"], ["honeyInk", "honeySoft", 4.5, "etiqueta miel"], ["ink", "peachSoft", 4.5, "etiqueta melocotón"],
   ["danger", "surface", 4.5, "error"], ["danger", "dangerSoft", 4.5, "error sobre fondo suave"], ["onVerified", "verified", 4.5, "sello verificado"],
   ["focus", "bg", 3, "anillo de foco (no texto)"], ["focus", "surface", 3, "anillo de foco en tarjeta (no texto)"],
