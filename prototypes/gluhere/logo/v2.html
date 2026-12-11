@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GluHere · Propuestas de logo</title>
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url(../shared/fonts/bricolage-grotesque.woff2) format("woff2");font-weight:200 800}
+@font-face{font-family:"DM Sans";src:url(../shared/fonts/dm-sans.woff2) format("woff2");font-weight:100 1000}
+:root{--paper:#F5F6F3;--ink:#161B22;--forest:#1D4A38;--cobalt:#2441A8;--teal:#0B5A66;--plum:#582A5B}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 "DM Sans",sans-serif}
+header{padding:40px 5vw 8px}h1{font:800 clamp(2rem,5vw,3.4rem)/1 "Bricolage Grotesque";letter-spacing:-.04em;margin:0 0 8px}
+header p{margin:0;color:#4a5560;max-width:60ch}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:22px;padding:28px 5vw 60px}
+.card{background:#fff;border-radius:28px;overflow:hidden;box-shadow:0 1px 0 #0001}
+.big{display:grid;place-items:center;height:260px;background:var(--paper)}
+.big svg{width:150px;height:150px}
+.name{padding:16px 22px 4px;font:700 1.15rem "Bricolage Grotesque"}.name small{font:400 .9rem "DM Sans";color:#4a5560;display:block;margin-top:2px}
+.row{display:flex;gap:10px;align-items:center;padding:14px 22px 22px;flex-wrap:wrap}
+.lock{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:18px}
+.lock svg{width:34px;height:34px}.lock b{font:800 1.6rem/1 "Bricolage Grotesque";letter-spacing:-.04em}
+.on-paper{background:var(--paper);color:var(--ink)}.on-forest{background:var(--forest);color:#fff}.on-ink{background:var(--ink);color:#fff}
+.app{width:64px;height:64px;border-radius:16px;display:grid;place-items:center}.app svg{width:42px;height:42px}
+.s32{width:32px;height:32px}.s16{width:16px;height:16px}
+</style></head><body>
+<header><h1>Logo GluHere</h1><p>Segunda ronda, direcciones distintas a las del arco: hoja/grano, corazón, señal «aquí», monograma, insignia y tenedor. Cada una se ve grande, con el nombre, como icono de app y a 32 / 16 px (favicon). Colores: verde bosque, tinta y papel de la paleta.</p></header>
+
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="F" viewBox="0 0 64 64"><g fill="currentColor"><path transform="translate(20.5 40.5) rotate(-45) scale(.9)" d="M0-12C7-6 7 6 0 12-7 6-7-6 0-12z"/><path transform="translate(39.5 31.5) rotate(41) scale(1.65 1.45)" d="M0-12C7-6 7 6 0 12-7 6-7-6 0-12z"/></g></symbol>
+<symbol id="G" viewBox="0 0 64 64"><path fill="currentColor" fill-rule="evenodd" d="M32 58C10 42 5 28 5 21a14 14 0 0 1 27-5 14 14 0 0 1 27 5c0 7-5 21-27 37zM20 31l8 8 16-18-3.800-3.400L28.200 32.200l-4.400-4.400z"/></symbol>
+<symbol id="H" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="5.500" stroke-linecap="round"><path d="M21.600 37A12 12 0 0 1 42.400 37"/><path d="M12.900 31A22 22 0 0 1 51.100 31"/><path d="M5 25A32 32 0 0 1 59 25" opacity=".45"/></g><circle cx="32" cy="48" r="7" fill="currentColor"/></symbol>
+<symbol id="I" viewBox="0 0 64 64"><text x="32" y="48" text-anchor="middle" font-family="Bricolage Grotesque" font-weight="800" font-size="46" letter-spacing="-3" fill="currentColor">Gh</text></symbol>
+<symbol id="J" viewBox="0 0 64 64"><text x="26" y="50" text-anchor="middle" font-family="Bricolage Grotesque" font-weight="800" font-size="64" fill="currentColor">g</text><circle cx="49" cy="17" r="12" fill="currentColor"/><path d="M43 17l4.200 4.200L55 12.500" fill="none" stroke="var(--cut,#fff)" stroke-width="3.400" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="K" viewBox="0 0 64 64"><g fill="none" stroke="currentColor" stroke-width="6.500" stroke-linecap="round"><path d="M18 8v20M32 8v20M46 8v20"/><path d="M18 28c0 12 6 14 14 14s14-2 14-14"/><path d="M32 42v16"/></g></symbol>
+</defs></svg>
+
+<main class="grid" id="g"></main>
+<script>
+const L=[
+["F","Hojas que hacen ✓","Dos hojas de grano forman el visto bueno: cereal sin gluten = camino seguro."],
+["G","Corazón con ✓","Comunidad celíaca y favoritos: un corazón con el visto bueno recortado."],
+["H","Señal «aquí»","Un punto con ondas: estás aquí / hay un local seguro cerca. Sin ✓, mucho movimiento."],
+["I","Monograma Gh","Tipográfico, con la fuente de la marca. Sobrio y reconocible."],
+["J","g + insignia","La g minúscula de la marca con una insignia de verificado."],
+["K","Tenedor-arco","Un tenedor cuyas púas se cierran en arco: restaurante + la forma de la marca."]];
+const g=document.getElementById("g");
+for(const [id,t,d] of L){
+ const u=(c,cls="")=>`<svg class="${cls}" style="color:${c};--cut:${c==='#fff'?'#1D4A38':'#fff'}"><use href="#${id}"/></svg>`;
+ const lock=(cls,c)=>`<div class="lock ${cls}">${u(c)}<b>GluHere</b></div>`;
+ g.insertAdjacentHTML("beforeend",`<article class="card"><div class="big">${u('#1D4A38')}</div>
+ <div class="name">${id} · ${t}<small>${d}</small></div>
+ <div class="row">${lock('on-paper','#1D4A38')}${lock('on-forest','#fff')}${lock('on-ink','#fff')}</div>
+ <div class="row"><div class="app" style="background:#1D4A38">${u('#fff')}</div><div class="app" style="background:#F5F6F3;border:1px solid #0002">${u('#1D4A38')}</div><div class="app" style="background:#2441A8">${u('#fff')}</div>
+ <span style="margin-left:8px">${u('#1D4A38','s32')}</span><span>${u('#1D4A38','s16')}</span></div></article>`);
+}
+</script></body></html>
