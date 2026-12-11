@@ -492,3 +492,9 @@ dialog select:focus-visible, dialog input:focus-visible, dialog textarea:focus-v
 .ph-cap { position: absolute; left: 14px; bottom: 14px; font: 600 .72rem var(--body); background: rgba(22,27,34,.72); color: #fff; padding: 4px 10px; border-radius: 999px; }
 
 @media (min-width: 800px) { .ph-cap { left: auto; right: 16px; } }
+@media (min-width: 800px) {
+  .cover { min-height: 100dvh; }
+  .cover-art { top: 130px; bottom: 100px; }
+  .ph-cap { bottom: 16px; }
+}
+.cover-arch { box-shadow: 0 24px 60px -20px rgba(22,27,34,.35), 0 0 0 1px rgba(22,27,34,.08); }
